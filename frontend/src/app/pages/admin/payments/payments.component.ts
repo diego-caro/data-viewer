@@ -98,6 +98,7 @@ export class AdminFeesComponent implements OnInit {
 
   setTab(tab: PaymentType): void {
     this.activeTab = tab;
+    this.showForm.set(false);
   }
 
   openConfigForm(categoryId: string): void {
