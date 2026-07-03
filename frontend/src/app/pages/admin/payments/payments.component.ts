@@ -12,11 +12,12 @@ import { CategoryFee, PaymentType } from '../../../models/payment.model';
 import { FixtureMatch } from '../../../models/fixture.model';
 import { Category } from '../../../models/player.model';
 import { environment } from '../../../../environments/environment';
+import { ModalComponent } from '../../../shared/components/modal/modal.component';
 
 @Component({
   selector: 'app-admin-fees',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslatePipe],
+  imports: [CommonModule, FormsModule, TranslatePipe, ModalComponent],
   templateUrl: './payments.component.html',
 })
 export class AdminFeesComponent implements OnInit {
@@ -36,6 +37,8 @@ export class AdminFeesComponent implements OnInit {
   showForm = signal(false);
   formLoading = signal(false);
   formError = signal<string | null>(null);
+  deletePayment = signal<string | null>(null);
+  deleteError = signal<string | null>(null);
 
   formData = {
     categoryId: '',
@@ -69,7 +72,7 @@ export class AdminFeesComponent implements OnInit {
           this.loading = false;
         },
         error: () => {
-          this.error = this.translate.instant('ADMIN_FEES.ERROR_LOAD');
+          this.error = this.translate.instant('ADMIN_PAYMENTS.ERROR_LOAD');
           this.loading = false;
         },
       });
@@ -78,11 +81,7 @@ export class AdminFeesComponent implements OnInit {
       .getDivisions()
       .pipe(
         takeUntilDestroyed(this.destroyRef),
-        switchMap((divisions) =>
-          divisions.length > 0
-            ? this.fixtureService.getMatches(divisions[0].id)
-            : of([] as FixtureMatch[]),
-        ),
+        switchMap((divisions) => (divisions.length > 0 ? this.fixtureService.getMatches(divisions[0].id) : of([] as FixtureMatch[]))),
         catchError(() => of([] as FixtureMatch[])),
       )
       .subscribe((matches) => {
@@ -137,7 +136,7 @@ export class AdminFeesComponent implements OnInit {
         },
         error: () => {
           this.formLoading.set(false);
-          this.formError.set(this.translate.instant('ADMIN_FEES.ERROR_SAVE'));
+          this.formError.set(this.translate.instant('ADMIN_PAYMENTS.ERROR_SAVE'));
         },
       });
   }
@@ -153,6 +152,38 @@ export class AdminFeesComponent implements OnInit {
 
   getCategoryName(categoryId: string): string {
     return this.categories.find((c) => c.id === categoryId)?.name ?? categoryId;
+  }
+
+  confirmDeletePayment(id: string): void {
+    this.deleteError.set(null);
+    this.deletePayment.set(id);
+  }
+
+  cancelDelete(): void {
+    this.deletePayment.set(null);
+  }
+
+  onConfirmDelete(): void {
+    const payment = this.fees.find((f) => f.id === this.deletePayment());
+
+    if (!payment) {
+      this.deletePayment.set(null);
+      return;
+    }
+
+    this.feeService
+      .deletePayment({ paymentId: payment.id, type: payment.type })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.reloadFees();
+          this.deletePayment.set(null);
+        },
+        error: () => {
+          this.deleteError.set(this.translate.instant('ADMIN_PAYMENTS.ERROR_DELETE'));
+          this.deletePayment.set(null);
+        },
+      });
   }
 
   private reloadFees(): void {

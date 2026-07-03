@@ -374,6 +374,20 @@ interface PaymentPreferenceResult {
 - **Backend type**: `backend/src/lib/types/payment.ts`
 - **Frontend type**: `frontend/src/app/models/fee.model.ts`
 
+### DeletePaymentRequest
+
+Body of `DELETE /api/payments` (SCRUM-48) — identifies the fee to delete and which fee table to target.
+
+```typescript
+interface DeletePaymentRequest {
+  paymentId: string;   // fee row id (UUID)
+  type: PaymentType;   // 'match' | 'league' | 'travel' — selects the fee table
+}
+```
+
+- **Frontend type**: `frontend/src/app/models/payment.model.ts`
+- Player fee rows are not part of the request: they are removed by the `ON DELETE CASCADE` foreign keys on `match_player_fees`, `league_player_fees`, and `travel_player_fees`.
+
 ## API Response Wrappers
 
 ```typescript

@@ -8,11 +8,12 @@ import { PlayerService } from '../../../services/player.service';
 import { UserProfile } from '../../../models/user.model';
 import { Category } from '../../../models/player.model';
 import { HttpErrorResponse } from '@angular/common/http';
+import { ModalComponent } from '../../../shared/components/modal/modal.component';
 
 @Component({
   selector: 'app-admin-users',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslatePipe],
+  imports: [CommonModule, FormsModule, TranslatePipe, ModalComponent],
   templateUrl: './users.component.html',
 })
 export class AdminUsersComponent implements OnInit {

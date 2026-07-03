@@ -140,10 +140,9 @@ async function createFee(
     [categoryId, totalAmount, availablePlayers, perPlayerAmount, periodStart, createdBy],
   );
 
-  const players = await query<{ id: string }>(
-    `SELECT id FROM users WHERE category_id = $1 AND role IN ('player', 'captain')`,
-    [categoryId],
-  );
+  const players = await query<{ id: string }>(`SELECT id FROM users WHERE category_id = $1 AND role IN ('player', 'captain')`, [
+    categoryId,
+  ]);
 
   for (const player of players) {
     await query(
@@ -164,10 +163,9 @@ async function getCurrentFees(): Promise<PaymentFeeWithPlayers[]> {
   for (const type of types) {
     const config = TABLE_CONFIGS[type];
     const periodStart = config.getPeriodStart();
-    const rows = await query<FeeRow>(
-      `SELECT * FROM ${config.feeTable} WHERE ${config.periodColumn} = $1 ORDER BY category_id`,
-      [periodStart],
-    );
+    const rows = await query<FeeRow>(`SELECT * FROM ${config.feeTable} WHERE ${config.periodColumn} = $1 ORDER BY category_id`, [
+      periodStart,
+    ]);
 
     for (const row of rows) {
       const playerFees = await getPlayerFees(config, row.id);
@@ -181,10 +179,10 @@ async function getCurrentFees(): Promise<PaymentFeeWithPlayers[]> {
 async function getCurrentFeeByType(categoryId: string, type: PaymentType): Promise<PaymentFeeWithPlayers | null> {
   const config = TABLE_CONFIGS[type];
   const periodStart = config.getPeriodStart();
-  const row = await queryOne<FeeRow>(
-    `SELECT * FROM ${config.feeTable} WHERE category_id = $1 AND ${config.periodColumn} = $2`,
-    [categoryId, periodStart],
-  );
+  const row = await queryOne<FeeRow>(`SELECT * FROM ${config.feeTable} WHERE category_id = $1 AND ${config.periodColumn} = $2`, [
+    categoryId,
+    periodStart,
+  ]);
 
   if (!row) return null;
 
@@ -301,10 +299,9 @@ async function resetWeeklyFees(): Promise<number> {
       );
 
       if (newFee) {
-        const players = await query<{ id: string }>(
-          `SELECT id FROM users WHERE category_id = $1 AND role IN ('player', 'captain')`,
-          [fee.category_id],
-        );
+        const players = await query<{ id: string }>(`SELECT id FROM users WHERE category_id = $1 AND role IN ('player', 'captain')`, [
+          fee.category_id,
+        ]);
 
         for (const player of players) {
           await query(
@@ -330,6 +327,15 @@ async function deletePlayerFeesForUser(userId: string): Promise<void> {
   }
 }
 
+async function deletePayment(paymentId: string, type: PaymentType): Promise<boolean> {
+  const config = TABLE_CONFIGS[type];
+
+  // player fee rows are removed by ON DELETE CASCADE on the fee foreign key
+  const row = await query<{ id: string }>(`DELETE FROM ${config.feeTable} WHERE id = $1 RETURNING id`, [paymentId]);
+
+  return row.length > 0;
+}
+
 export const paymentService = {
   createFee,
   getCurrentFees,
@@ -341,6 +347,7 @@ export const paymentService = {
   getAllPlayerFeesForUser,
   resetWeeklyFees,
   deletePlayerFeesForUser,
+  deletePayment,
   getWeekStartDate,
   getMonthStartDate,
 };

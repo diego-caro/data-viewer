@@ -82,6 +82,7 @@ describe('AdminFeesComponent', () => {
       getCurrentFees: jest.fn().mockReturnValue(of([...mockFees, ...mockTravelFees])),
       createFee: jest.fn(),
       markPlayerPaid: jest.fn(),
+      deletePayment: jest.fn(),
     };
 
     const playerServiceMock = {
@@ -318,6 +319,89 @@ describe('AdminFeesComponent', () => {
     it('should list categories without fee configuration', () => {
       expect(component.unconfiguredCategories.length).toBe(4);
       expect(component.unconfiguredCategories[0].id).toBe('cat-3');
+    });
+  });
+
+  describe('delete payment', () => {
+    it('should show the confirmation modal when delete is clicked', () => {
+      const deleteBtn = fixture.nativeElement.querySelector('[data-testid="delete-fee-button"]') as HTMLButtonElement;
+      deleteBtn.click();
+      fixture.detectChanges();
+
+      expect(component.deletePayment()).toBe('fee-1');
+      expect(fixture.nativeElement.querySelector('[data-testid="confirm-delete-modal"]')).not.toBeNull();
+    });
+
+    it('should hide the modal and keep the fee on cancel', () => {
+      component.confirmDeletePayment('fee-1');
+      fixture.detectChanges();
+
+      const cancelBtn = fixture.nativeElement.querySelector('[data-testid="cancel-delete-button"]') as HTMLButtonElement;
+      cancelBtn.click();
+      fixture.detectChanges();
+
+      expect(component.deletePayment()).toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-testid="confirm-delete-modal"]')).toBeNull();
+      expect(feeService.deletePayment).not.toHaveBeenCalled();
+    });
+
+    it('should delete the payment with its player fees and reload on confirm', fakeAsync(() => {
+      feeService.deletePayment.mockReturnValue(of({ message: 'Payment deleted' }));
+      feeService.getCurrentFees.mockReturnValue(of([mockFees[1], ...mockTravelFees]));
+
+      component.confirmDeletePayment('fee-1');
+      fixture.detectChanges();
+
+      const confirmBtn = fixture.nativeElement.querySelector('[data-testid="confirm-delete-button"]') as HTMLButtonElement;
+      confirmBtn.click();
+      tick();
+      fixture.detectChanges();
+
+      expect(feeService.deletePayment).toHaveBeenCalledWith({
+        paymentId: 'fee-1',
+        type: 'match',
+      });
+      expect(feeService.getCurrentFees).toHaveBeenCalledTimes(2);
+      expect(component.deletePayment()).toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-testid="confirm-delete-modal"]')).toBeNull();
+    }));
+
+    it('should show an error and close the modal when the delete fails', fakeAsync(() => {
+      feeService.deletePayment.mockReturnValue(throwError(() => ({ status: 500 })));
+
+      component.confirmDeletePayment('fee-1');
+      fixture.detectChanges();
+
+      const confirmBtn = fixture.nativeElement.querySelector('[data-testid="confirm-delete-button"]') as HTMLButtonElement;
+      confirmBtn.click();
+      tick();
+      fixture.detectChanges();
+
+      expect(component.deleteError()).toBe('Failed to delete the payment. Please try again.');
+      expect(component.deletePayment()).toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-testid="delete-error"]')).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-testid="fee-card"]')).not.toBeNull();
+    }));
+
+    it('should clear the delete error when a new delete is started', () => {
+      component.deleteError.set('Failed to delete the payment. Please try again.');
+
+      component.confirmDeletePayment('fee-1');
+
+      expect(component.deleteError()).toBeNull();
+    });
+
+    it('should close the modal without calling the service when the fee is not found', () => {
+      component.confirmDeletePayment('unknown-fee');
+
+      component.onConfirmDelete();
+
+      expect(feeService.deletePayment).not.toHaveBeenCalled();
+      expect(component.deletePayment()).toBeNull();
+    });
+
+    it('should not show the modal initially', () => {
+      expect(fixture.nativeElement.querySelector('[data-testid="confirm-delete-modal"]')).toBeNull();
     });
   });
 

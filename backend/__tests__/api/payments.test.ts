@@ -1,4 +1,4 @@
-import { GET, POST } from '@/app/api/payments/route';
+import { DELETE, GET, POST } from '@/app/api/payments/route';
 import { userService } from '@/lib/services/userService';
 import { paymentService } from '@/lib/services/paymentService';
 import { NextRequest } from 'next/server';
@@ -205,6 +205,110 @@ describe('GET /api/payments', () => {
     mockedUserService.verifyToken.mockReturnValue(null);
 
     const response = await GET(createGetRequest());
+
+    expect(response.status).toBe(401);
+  });
+});
+
+function createDeleteRequest(body: unknown, authHeader?: string): NextRequest {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (authHeader) headers['authorization'] = authHeader;
+  return new NextRequest('http://localhost:3000/api/payments', {
+    method: 'DELETE',
+    headers,
+    body: JSON.stringify(body),
+  });
+}
+
+describe('DELETE /api/payments', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  const validBody = { paymentId: 'fee-1', type: 'match' };
+
+  it('should delete a payment for admin', async () => {
+    mockedUserService.verifyToken.mockReturnValue(adminPayload);
+    mockedPaymentService.deletePayment.mockResolvedValue(true);
+
+    const response = await DELETE(createDeleteRequest(validBody, 'Bearer admin-token'));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.message).toBe('Payment deleted');
+    expect(mockedPaymentService.deletePayment).toHaveBeenCalledWith('fee-1', 'match');
+  });
+
+  it('should fall back to match type when type is invalid', async () => {
+    mockedUserService.verifyToken.mockReturnValue(adminPayload);
+    mockedPaymentService.deletePayment.mockResolvedValue(true);
+
+    const response = await DELETE(createDeleteRequest({ ...validBody, type: 'banana' }, 'Bearer admin-token'));
+
+    expect(response.status).toBe(200);
+    expect(mockedPaymentService.deletePayment).toHaveBeenCalledWith('fee-1', 'match');
+  });
+
+  it('should return 404 when the payment does not exist', async () => {
+    mockedUserService.verifyToken.mockReturnValue(adminPayload);
+    mockedPaymentService.deletePayment.mockResolvedValue(false);
+
+    const response = await DELETE(createDeleteRequest(validBody, 'Bearer admin-token'));
+    const body = await response.json();
+
+    expect(response.status).toBe(404);
+    expect(body.error).toBe('Payment not found');
+  });
+
+  it('should return 400 when required fields are missing', async () => {
+    mockedUserService.verifyToken.mockReturnValue(adminPayload);
+
+    const response = await DELETE(createDeleteRequest({ paymentId: 'fee-1' }, 'Bearer admin-token'));
+
+    expect(response.status).toBe(400);
+    expect(mockedPaymentService.deletePayment).not.toHaveBeenCalled();
+  });
+
+  it('should return 400 for invalid JSON body', async () => {
+    mockedUserService.verifyToken.mockReturnValue(adminPayload);
+
+    const req = new NextRequest('http://localhost:3000/api/payments', {
+      method: 'DELETE',
+      headers: { authorization: 'Bearer admin-token', 'Content-Type': 'application/json' },
+      body: 'invalid json{',
+    });
+
+    const response = await DELETE(req);
+
+    expect(response.status).toBe(400);
+    expect(mockedPaymentService.deletePayment).not.toHaveBeenCalled();
+  });
+
+  it('should return 500 with a generic message when the service fails', async () => {
+    mockedUserService.verifyToken.mockReturnValue(adminPayload);
+    mockedPaymentService.deletePayment.mockRejectedValue(new Error('duplicate key value violates unique constraint "pk_match_fees"'));
+    const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const response = await DELETE(createDeleteRequest(validBody, 'Bearer admin-token'));
+    const body = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(body.error).toBe('Failed to delete payment');
+    expect(body.error).not.toContain('constraint');
+    consoleSpy.mockRestore();
+  });
+
+  it('should return 403 for non-admin', async () => {
+    mockedUserService.verifyToken.mockReturnValue(playerPayload);
+
+    const response = await DELETE(createDeleteRequest(validBody, 'Bearer player-token'));
+
+    expect(response.status).toBe(403);
+    expect(mockedPaymentService.deletePayment).not.toHaveBeenCalled();
+  });
+
+  it('should return 401 without auth', async () => {
+    mockedUserService.verifyToken.mockReturnValue(null);
+
+    const response = await DELETE(createDeleteRequest(validBody));
 
     expect(response.status).toBe(401);
   });
