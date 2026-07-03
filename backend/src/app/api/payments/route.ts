@@ -59,30 +59,32 @@ export async function DELETE(request: NextRequest): Promise<NextResponse<{ messa
   let body: {
     paymentId?: string;
     type?: string;
-    players?: string[];
   };
-  let deleted: boolean;
 
   try {
     body = await request.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+  }
 
-    const { paymentId, type, players } = body;
+  const { paymentId, type } = body;
 
-    if (!paymentId || !type || !players) {
-      return NextResponse.json({ error: 'Fields paymentId, type, and players are required' }, { status: 400 });
+  if (!paymentId || !type) {
+    return NextResponse.json({ error: 'Fields paymentId and type are required' }, { status: 400 });
+  }
+
+  const paymentType: PaymentType = VALID_TYPES.includes(type as PaymentType) ? (type as PaymentType) : 'match';
+
+  try {
+    const deleted = await paymentService.deletePayment(paymentId, paymentType);
+
+    if (!deleted) {
+      return NextResponse.json({ error: 'Payment not found' }, { status: 404 });
     }
 
-    const paymentType: PaymentType = VALID_TYPES.includes(type as PaymentType) ? (type as PaymentType) : 'match';
-
-    deleted = await paymentService.deletePayment(paymentId, paymentType, players);
+    return NextResponse.json({ message: 'Payment deleted' });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to delete payment';
-    return NextResponse.json({ error: message }, { status: 409 });
+    console.error('Failed to delete payment:', err);
+    return NextResponse.json({ error: 'Failed to delete payment' }, { status: 500 });
   }
-
-  if (!deleted) {
-    return NextResponse.json({ error: 'Payment not found' }, { status: 404 });
-  }
-
-  return NextResponse.json({ message: 'Payment deleted' });
 }

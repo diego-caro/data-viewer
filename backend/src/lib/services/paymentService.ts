@@ -327,24 +327,13 @@ async function deletePlayerFeesForUser(userId: string): Promise<void> {
   }
 }
 
-async function deletePayment(paymentId: string, type: PaymentType, players: string[]): Promise<boolean> {
+async function deletePayment(paymentId: string, type: PaymentType): Promise<boolean> {
   const config = TABLE_CONFIGS[type];
 
-  try {
-    players.forEach(async (playerId) => {
-      await query(`DELETE FROM ${config.playerFeeTable} WHERE id = $1`, [playerId]);
-    });
+  // player fee rows are removed by ON DELETE CASCADE on the fee foreign key
+  const row = await query<{ id: string }>(`DELETE FROM ${config.feeTable} WHERE id = $1 RETURNING id`, [paymentId]);
 
-    const row = await query<{ id: string }>(`DELETE FROM ${config.feeTable} WHERE id = $1 RETURNING id`, [paymentId]);
-
-    return row.length > 0;
-  } catch (error) {
-    const pgError = error as { code?: string };
-    if (pgError.code === '23503') {
-      throw new Error('Failed to delete payment. Cannot delete payment with associated records');
-    }
-    throw error;
-  }
+  return row.length > 0;
 }
 
 export const paymentService = {

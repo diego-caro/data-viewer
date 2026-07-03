@@ -339,6 +339,41 @@ describe('paymentService', () => {
     });
   });
 
+  describe('deletePayment', () => {
+    it('should delete the fee and return true', async () => {
+      mockedQuery.mockResolvedValueOnce([{ id: 'fee-1' }]);
+
+      const result = await paymentService.deletePayment('fee-1', 'match');
+
+      expect(result).toBe(true);
+      expect(mockedQuery).toHaveBeenCalledTimes(1);
+      expect(mockedQuery).toHaveBeenCalledWith(expect.stringContaining('match_fees'), ['fee-1']);
+      expect(mockedQuery).toHaveBeenCalledWith(expect.stringContaining('RETURNING id'), ['fee-1']);
+    });
+
+    it('should return false when the fee does not exist', async () => {
+      mockedQuery.mockResolvedValue([]);
+
+      const result = await paymentService.deletePayment('missing', 'match');
+
+      expect(result).toBe(false);
+    });
+
+    it('should use the travel table for travel type', async () => {
+      mockedQuery.mockResolvedValueOnce([{ id: 'fee-1' }]);
+
+      await paymentService.deletePayment('fee-1', 'travel');
+
+      expect(mockedQuery).toHaveBeenCalledWith(expect.stringContaining('travel_fees'), ['fee-1']);
+    });
+
+    it('should propagate database errors', async () => {
+      mockedQuery.mockRejectedValueOnce(new Error('connection refused'));
+
+      await expect(paymentService.deletePayment('fee-1', 'match')).rejects.toThrow('connection refused');
+    });
+  });
+
   describe('date helpers', () => {
     it('getWeekStartDate should return a date string', () => {
       const result = paymentService.getWeekStartDate();

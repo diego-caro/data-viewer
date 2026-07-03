@@ -81,7 +81,7 @@ export class PlayerFeesComponent implements OnInit {
     const externalRef = this.route.snapshot.queryParamMap.get('external_reference');
 
     if (paymentParam === 'success') {
-      this.paymentFlash.set({ type: 'success', message: this.translate.instant('FEES.FLASH_SUCCESS') });
+      this.paymentFlash.set({ type: 'success', message: this.translate.instant('PAYMENTS.FLASH_SUCCESS') });
       if (paymentId && externalRef) {
         this.feeService
           .verifyPayment(paymentId, externalRef)
@@ -101,9 +101,9 @@ export class PlayerFeesComponent implements OnInit {
           });
       }
     } else if (paymentParam === 'failure') {
-      this.paymentFlash.set({ type: 'error', message: this.translate.instant('FEES.FLASH_FAILURE') });
+      this.paymentFlash.set({ type: 'error', message: this.translate.instant('PAYMENTS.FLASH_FAILURE') });
     } else if (paymentParam === 'pending') {
-      this.paymentFlash.set({ type: 'pending', message: this.translate.instant('FEES.FLASH_PENDING') });
+      this.paymentFlash.set({ type: 'pending', message: this.translate.instant('PAYMENTS.FLASH_PENDING') });
     }
 
     const user = this.authService.user();
@@ -151,7 +151,7 @@ export class PlayerFeesComponent implements OnInit {
           this.loading = false;
         },
         error: () => {
-          this.error = this.translate.instant('FEES.ERROR_LOAD');
+          this.error = this.translate.instant('PAYMENTS.ERROR_LOAD');
           this.loading = false;
         },
       });
@@ -171,7 +171,7 @@ export class PlayerFeesComponent implements OnInit {
         },
         error: () => {
           this.paying.set(false);
-          this.payError.set(this.translate.instant('FEES.ERROR_PAY'));
+          this.payError.set(this.translate.instant('PAYMENTS.ERROR_PAY'));
         },
       });
   }
@@ -190,7 +190,7 @@ export class PlayerFeesComponent implements OnInit {
         },
         error: () => {
           this.payingLeague.set(false);
-          this.payError.set(this.translate.instant('FEES.ERROR_PAY'));
+          this.payError.set(this.translate.instant('PAYMENTS.ERROR_PAY'));
         },
       });
   }
@@ -209,7 +209,7 @@ export class PlayerFeesComponent implements OnInit {
         },
         error: () => {
           this.payingTravel.set(false);
-          this.payError.set(this.translate.instant('FEES.ERROR_PAY'));
+          this.payError.set(this.translate.instant('PAYMENTS.ERROR_PAY'));
         },
       });
   }
@@ -228,7 +228,7 @@ export class PlayerFeesComponent implements OnInit {
         },
         error: () => {
           this.payingAll.set(false);
-          this.payError.set(this.translate.instant('FEES.ERROR_PAY'));
+          this.payError.set(this.translate.instant('PAYMENTS.ERROR_PAY'));
         },
       });
   }

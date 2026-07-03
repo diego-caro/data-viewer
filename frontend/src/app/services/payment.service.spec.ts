@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { FeeService } from './payment.service';
-import { CategoryFee, PaymentPreferenceResult, PlayerFee } from '../models/payment.model';
+import { CategoryFee, DeletePaymentRequest, PaymentPreferenceResult, PlayerFee } from '../models/payment.model';
 import { environment } from '../../environments/environment';
 
 describe('FeeService', () => {
@@ -123,6 +123,32 @@ describe('FeeService', () => {
 
       const req = httpMock.expectOne(`${environment.apiBaseUrl}/payments/pay`);
       req.flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
+    });
+  });
+
+  describe('deletePayment', () => {
+    const deleteRequest: DeletePaymentRequest = { paymentId: 'fee-1', type: 'match' };
+
+    it('should send a DELETE request with the payload as body', () => {
+      service.deletePayment(deleteRequest).subscribe((result) => {
+        expect(result).toEqual({ message: 'Payment deleted' });
+      });
+
+      const req = httpMock.expectOne(`${environment.apiBaseUrl}/payments`);
+      expect(req.request.method).toBe('DELETE');
+      expect(req.request.body).toEqual(deleteRequest);
+      req.flush({ message: 'Payment deleted' });
+    });
+
+    it('should propagate errors', () => {
+      service.deletePayment(deleteRequest).subscribe({
+        error: (error) => {
+          expect(error.status).toBe(500);
+        },
+      });
+
+      const req = httpMock.expectOne(`${environment.apiBaseUrl}/payments`);
+      req.flush({ error: 'Failed to delete payment' }, { status: 500, statusText: 'Internal Server Error' });
     });
   });
 });

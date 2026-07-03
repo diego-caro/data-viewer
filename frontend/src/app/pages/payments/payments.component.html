@@ -1,6 +1,6 @@
 <div class="min-h-screen bg-gray-50">
   <div class="mx-auto max-w-2xl px-4 py-8">
-    <h1 class="mb-6 text-2xl font-bold text-gray-900">{{ (isCaptain ? 'FEES.TITLE_CAPTAIN' : 'FEES.TITLE_PLAYER') |
+    <h1 class="mb-6 text-2xl font-bold text-gray-900">{{ (isCaptain ? 'PAYMENTS.TITLE_CAPTAIN' : 'PAYMENTS.TITLE_PLAYER') |
       translate }}</h1>
 
     <!-- Payment Flash Message -->
@@ -15,11 +15,11 @@
     <!-- Warning Banner (player only, pending fee, match within 4 days) -->
     <div *ngIf="showMatchWarning || showLeagueWarning || showTravelWarning" data-testid="warning-banner"
       class="mb-6 rounded-lg border border-yellow-300 bg-yellow-50 p-4 text-yellow-800">
-      <p *ngIf="showMatchWarning" class="font-semibold">{{ 'FEES.WARNING_MATCH' | translate:{ amount: (totalUnpaidAmount |
+      <p *ngIf="showMatchWarning" class="font-semibold">{{ 'PAYMENTS.WARNING_MATCH' | translate:{ amount: (totalUnpaidAmount |
         number:'1.2-2'), days: daysUntilMatch } }}</p>
-      <p *ngIf="showLeagueWarning" class="font-semibold">{{ 'FEES.WARNING_LEAGUE' | translate:{ amount:
+      <p *ngIf="showLeagueWarning" class="font-semibold">{{ 'PAYMENTS.WARNING_LEAGUE' | translate:{ amount:
         (totalUnpaidAmount | number:'1.2-2'), days: daysUntilMatch } }}</p>
-      <p *ngIf="showTravelWarning" class="font-semibold">{{ 'FEES.WARNING_TRAVEL' | translate:{ amount:
+      <p *ngIf="showTravelWarning" class="font-semibold">{{ 'PAYMENTS.WARNING_TRAVEL' | translate:{ amount:
         (totalUnpaidAmount | number:'1.2-2'), days: daysUntilMatch } }}</p>
     </div>
 
@@ -36,7 +36,7 @@
     <!-- Empty State -->
     <div *ngIf="!loading && !error && !hasFeeData" data-testid="empty-state"
       class="rounded-lg border border-gray-200 bg-white p-8 text-center">
-      <p class="text-gray-500">{{ 'FEES.EMPTY' | translate }}</p>
+      <p class="text-gray-500">{{ 'PAYMENTS.EMPTY' | translate }}</p>
     </div>
 
     <!-- Fee Card -->
@@ -46,16 +46,16 @@
 
       <!-- Captain View: Player list with badges + summary -->
       <ng-container *ngIf="isCaptain && categoryFee">
-        <div class="mb-2 text-xs font-medium text-gray-500">{{ 'FEES.WEEK' | translate }}: {{ categoryFee.periodStartDate
+        <div class="mb-2 text-xs font-medium text-gray-500">{{ 'PAYMENTS.WEEK' | translate }}: {{ categoryFee.periodStartDate
           }}</div>
         <div data-testid="fee-summary" class="mb-4 flex gap-4 text-sm">
           <span class="flex items-center gap-1">
             <span class="inline-block h-3 w-3 rounded-full bg-green-500"></span>
-            {{ 'FEES.PAID' | translate }}: {{ categoryFee.paidCount }}
+            {{ 'PAYMENTS.PAID' | translate }}: {{ categoryFee.paidCount }}
           </span>
           <span class="flex items-center gap-1">
             <span class="inline-block h-3 w-3 rounded-full bg-red-500"></span>
-            {{ 'FEES.UNPAID' | translate }}: {{ categoryFee.unpaidCount }}
+            {{ 'PAYMENTS.UNPAID' | translate }}: {{ categoryFee.unpaidCount }}
           </span>
         </div>
 
@@ -65,10 +65,10 @@
             <span class="text-sm text-gray-800">{{ pf.playerName }}</span>
             <span *ngIf="pf.status === 'paid'" data-testid="player-status-paid"
               class="inline-flex items-center rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-800">{{
-              'FEES.PAID' | translate }}</span>
+              'PAYMENTS.PAID' | translate }}</span>
             <span *ngIf="pf.status === 'pending'" data-testid="player-status-pending"
               class="inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-800">{{
-              'FEES.UNPAID' | translate }}</span>
+              'PAYMENTS.UNPAID' | translate }}</span>
           </li>
         </ul>
       </ng-container>
@@ -78,7 +78,7 @@
         <!-- Match Fee Row -->
         <div *ngIf="categoryFee && myFee" data-testid="fee-row" class="flex items-center justify-between">
           <div>
-            <span class="text-sm text-gray-700">{{ 'FEES.MATCH_FEE' | translate }}</span>
+            <span class="text-sm text-gray-700">{{ 'PAYMENTS.MATCH_FEE' | translate }}</span>
             <span data-testid="fee-amount" class="ml-2 text-sm font-semibold text-gray-900">${{
               categoryFee.perPlayerAmount | number:'1.2-2' }}</span>
           </div>
@@ -89,7 +89,7 @@
             <button *ngIf="myFee.status === 'pending'" data-testid="pay-fee-button" (click)="onPay()"
               [disabled]="paying()"
               class="rounded-md bg-blue-500 px-3 py-1 text-xs font-medium text-white hover:bg-blue-600 disabled:opacity-50">
-              {{ paying() ? ('FEES.PROCESSING' | translate) : ('FEES.PAY' | translate) }}
+              {{ paying() ? ('PAYMENTS.PROCESSING' | translate) : ('PAYMENTS.PAY' | translate) }}
             </button>
           </div>
         </div>
@@ -97,7 +97,7 @@
         <!-- League Fee Row -->
         <div *ngIf="leagueFee && myLeagueFee" data-testid="league-row" class="flex items-center justify-between">
           <div>
-            <span class="text-sm text-gray-700">{{ 'FEES.LEAGUE_FEE' | translate }}</span>
+            <span class="text-sm text-gray-700">{{ 'PAYMENTS.LEAGUE_FEE' | translate }}</span>
             <span data-testid="league-amount" class="ml-2 text-sm font-semibold text-gray-900">${{
               leagueFee.perPlayerAmount | number:'1.2-2' }}</span>
           </div>
@@ -108,7 +108,7 @@
             <button *ngIf="myLeagueFee.status === 'pending'" data-testid="pay-league-button" (click)="onPayLeague()"
               [disabled]="payingLeague()"
               class="rounded-md bg-blue-500 px-3 py-1 text-xs font-medium text-white hover:bg-blue-600 disabled:opacity-50">
-              {{ payingLeague() ? ('FEES.PROCESSING' | translate) : ('FEES.PAY' | translate) }}
+              {{ payingLeague() ? ('PAYMENTS.PROCESSING' | translate) : ('PAYMENTS.PAY' | translate) }}
             </button>
           </div>
         </div>
@@ -116,7 +116,7 @@
         <!-- Travel Row -->
         <div *ngIf="travelFee && myTravelFee" data-testid="travel-row" class="flex items-center justify-between">
           <div>
-            <span class="text-sm text-gray-700">{{ 'FEES.TRAVEL' | translate }}</span>
+            <span class="text-sm text-gray-700">{{ 'PAYMENTS.TRAVEL' | translate }}</span>
             <span data-testid="travel-amount" class="ml-2 text-sm font-semibold text-gray-900">${{
               travelFee.perPlayerAmount | number:'1.2-2' }}</span>
           </div>
@@ -127,7 +127,7 @@
             <button *ngIf="myTravelFee.status === 'pending'" data-testid="pay-travel-button" (click)="onPayTravel()"
               [disabled]="payingTravel()"
               class="rounded-md bg-blue-500 px-3 py-1 text-xs font-medium text-white hover:bg-blue-600 disabled:opacity-50">
-              {{ payingTravel() ? ('FEES.PROCESSING' | translate) : ('FEES.PAY' | translate) }}
+              {{ payingTravel() ? ('PAYMENTS.PROCESSING' | translate) : ('PAYMENTS.PAY' | translate) }}
             </button>
           </div>
         </div>
@@ -136,13 +136,13 @@
         <div *ngIf="unpaidCount > 1" data-testid="pay-all-row"
           class="flex items-center justify-between border-t border-gray-200 pt-3">
           <div>
-            <span class="text-sm font-medium text-gray-900">{{ 'FEES.TOTAL' | translate }}</span>
+            <span class="text-sm font-medium text-gray-900">{{ 'PAYMENTS.TOTAL' | translate }}</span>
             <span data-testid="total-amount" class="ml-2 text-lg font-bold text-gray-900">${{ totalUnpaidAmount |
               number:'1.2-2' }}</span>
           </div>
           <button data-testid="pay-all-button" (click)="onPayAll()" [disabled]="payingAll()"
             class="rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50">
-            {{ payingAll() ? ('FEES.PROCESSING' | translate) : ('FEES.PAY_ALL' | translate) }}
+            {{ payingAll() ? ('PAYMENTS.PROCESSING' | translate) : ('PAYMENTS.PAY_ALL' | translate) }}
           </button>
         </div>
 
@@ -156,14 +156,14 @@
             </svg>
           </span>
           <div>
-            <p class="font-semibold text-green-800">{{ 'FEES.PAID_LABEL' | translate }}</p>
+            <p class="font-semibold text-green-800">{{ 'PAYMENTS.PAID_LABEL' | translate }}</p>
             <p *ngIf="myFee?.paidAt" class="text-xs text-green-600">{{ myFee!.paidAt | date:'medium' }}</p>
           </div>
         </div>
 
         <!-- No player fee record -->
         <div *ngIf="!myFee && !myLeagueFee && !myTravelFee" class="text-sm text-gray-500">
-          {{ 'FEES.NOT_ASSIGNED' | translate }}
+          {{ 'PAYMENTS.NOT_ASSIGNED' | translate }}
         </div>
       </div>
 

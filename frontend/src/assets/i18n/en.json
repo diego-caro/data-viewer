@@ -137,7 +137,8 @@
     "ERROR_LOAD": "Unable to load payment data. Please try again later.",
     "ERROR_SAVE": "Failed to save payment configuration.",
     "DELETE_TITLE": "Delete Payment",
-    "DELETE_CONFIRM": "Are you sure you want to delete this payment?"
+    "DELETE_CONFIRM": "Are you sure you want to delete this payment?",
+    "ERROR_DELETE": "Failed to delete the payment. Please try again."
   },
   "ADMIN_USERS": {
     "TITLE": "Users",

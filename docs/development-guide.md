@@ -1,7 +1,7 @@
 # Development Guide
 
 > This document is a living guide. Updated automatically after each completed ticket.
-> Last updated: SCRUM-43 — Dashboard fee collection charts with tabs by payment type
+> Last updated: SCRUM-48 — Admin can delete a payment; shared confirmation modal component
 
 ## Project Overview
 App that reads data from an external REST API and visualizes it in a different way.
@@ -162,6 +162,7 @@ All external data fetching is isolated in `backend/src/lib/services/`. API route
 | SCRUM-41 | Rename Fees to Payments, separate DB tables for match/league/travel fees — 3 admin tabs (Match Fee, League Fee, Travel), league fee with monthly period, dashboard pills for all 3 types, play eligibility checks all fee types, API routes renamed to /api/payments/* | Done |
 | SCRUM-42 | Rename frontend fee files/folders to payments — `fee.model.ts` → `payment.model.ts`, `fee.service.ts` → `payment.service.ts`, `pages/fees/` → `pages/payments/`, `pages/admin/fees/` → `pages/admin/payments/`, all imports updated | Done |
 | SCRUM-43 | Dashboard fee collection charts with tabs — admin dashboard fee charts grouped by payment type tabs (Match Fee, League Fee, Travel), client-side filtering, empty tab state, Chart.js instances properly destroyed on tab switch | Done |
+| SCRUM-48 | Admin can delete a payment — delete button per fee card, shared confirmation `ModalComponent` (`shared/components/modal/`), `DELETE /api/payments`, player fees removed via DB cascade, error banner on failure | Done |
 
 ## API Routes
 > Updated automatically when new routes are added.
@@ -184,6 +185,7 @@ All external data fetching is isolated in `backend/src/lib/services/`. API route
 | POST | `/api/payments/pay` | Generate MP payment preference — player or captain (supports match/league/travel + payAll) |
 | POST | `/api/payments/webhook` | Mercado Pago webhook — marks player fee as paid (public, no JWT, signature-validated) |
 | POST | `/api/payments/verify-payment` | Verify payment status from MP return flow — player or captain only |
+| DELETE | `/api/payments` | Delete a payment fee by id + type — admin only (player fees removed via ON DELETE CASCADE, 404 if not found) |
 | PATCH | `/api/users/:id/number` | Update a player's jersey number — admin only |
 | PUT | `/api/categories/:id/captain` | Change captain for a category — swaps roles, admin only |
 | PUT | `/api/users/:id` | Update user fields — admin only (password optional, duplicate email → 409, role admin clears categoryId) |
@@ -297,3 +299,6 @@ All external data fetching is isolated in `backend/src/lib/services/`. API route
 - Backend types moved from `backend/src/lib/types/fee.ts` to `backend/src/lib/types/payment.ts` — service renamed from `feeService` to `paymentService` (SCRUM-41)
 - Dashboard fee collection charts use client-side tab filtering (`feeActiveTab` + `allFees` array) — no additional API call on tab switch; `setFeeTab()` destroys old Chart.js instances before re-rendering to prevent memory leaks (SCRUM-43)
 - `FeeChartData` interface extended with `type: PaymentType` field to support tab-based filtering — dashboard stores full `allFees` array and derives `feeCharts` via `updateFeeCharts()` (SCRUM-43)
+- `DELETE /api/payments` deletes only the fee row — player fee rows are removed by the `ON DELETE CASCADE` foreign keys defined in `db.ts`; the API intentionally does not accept player fee ids from the client (SCRUM-48)
+- DELETE route error mapping: 400 for malformed/incomplete body, 404 when the fee does not exist, generic 500 for unexpected failures (details logged server-side only, never leaked to the client) (SCRUM-48)
+- Shared `ModalComponent` (`frontend/src/app/shared/components/modal/`) — generic confirmation dialog with `title`/`description`/`buttonText`/`showConfirm` inputs and `confirmed`/`cancelled` outputs; used by admin users and admin payments delete flows (SCRUM-48)

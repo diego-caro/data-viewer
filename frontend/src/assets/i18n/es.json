@@ -137,7 +137,8 @@
     "ERROR_LOAD": "No se pudieron cargar los datos de cuotas. Intente nuevamente más tarde.",
     "ERROR_SAVE": "Error al guardar la configuración de cuota.",
     "DELETE_TITLE": "Eliminar Pago",
-    "DELETE_CONFIRM": "¿Estás seguro de que deseas eliminar este pago?"
+    "DELETE_CONFIRM": "¿Estás seguro de que deseas eliminar este pago?",
+    "ERROR_DELETE": "Error al eliminar el pago. Inténtalo nuevamente."
   },
   "ADMIN_USERS": {
     "TITLE": "Usuarios",

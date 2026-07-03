@@ -38,6 +38,7 @@ export class AdminFeesComponent implements OnInit {
   formLoading = signal(false);
   formError = signal<string | null>(null);
   deletePayment = signal<string | null>(null);
+  deleteError = signal<string | null>(null);
 
   formData = {
     categoryId: '',
@@ -71,7 +72,7 @@ export class AdminFeesComponent implements OnInit {
           this.loading = false;
         },
         error: () => {
-          this.error = this.translate.instant('ADMIN_FEES.ERROR_LOAD');
+          this.error = this.translate.instant('ADMIN_PAYMENTS.ERROR_LOAD');
           this.loading = false;
         },
       });
@@ -135,7 +136,7 @@ export class AdminFeesComponent implements OnInit {
         },
         error: () => {
           this.formLoading.set(false);
-          this.formError.set(this.translate.instant('ADMIN_FEES.ERROR_SAVE'));
+          this.formError.set(this.translate.instant('ADMIN_PAYMENTS.ERROR_SAVE'));
         },
       });
   }
@@ -154,6 +155,7 @@ export class AdminFeesComponent implements OnInit {
   }
 
   confirmDeletePayment(id: string): void {
+    this.deleteError.set(null);
     this.deletePayment.set(id);
   }
 
@@ -170,11 +172,15 @@ export class AdminFeesComponent implements OnInit {
     }
 
     this.feeService
-      .deletePayment({ paymentId: payment.id, type: payment.type, players: payment.playerFees.map((pf) => pf.id) })
+      .deletePayment({ paymentId: payment.id, type: payment.type })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
           this.reloadFees();
+          this.deletePayment.set(null);
+        },
+        error: () => {
+          this.deleteError.set(this.translate.instant('ADMIN_PAYMENTS.ERROR_DELETE'));
           this.deletePayment.set(null);
         },
       });

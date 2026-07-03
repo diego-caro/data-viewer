@@ -38,6 +38,11 @@
       <p>{{ error }}</p>
     </div>
 
+    <!-- Delete Error -->
+    <div *ngIf="deleteError()" data-testid="delete-error" class="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
+      <p>{{ deleteError() }}</p>
+    </div>
+
     <!-- Fee Config Form -->
     @if (showForm()) {
     <div data-testid="fee-form" class="mb-6 rounded-lg border border-gray-200 bg-white p-6 shadow-sm">

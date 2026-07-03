@@ -520,6 +520,70 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      summary: Delete a payment configuration (admin only)
+      description: >
+        Deletes the fee row for the given payment type. Player fee rows are
+        removed automatically by the ON DELETE CASCADE foreign key on the
+        player fee tables. Added in SCRUM-48.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paymentId, type]
+              properties:
+                paymentId:
+                  type: string
+                  format: uuid
+                type:
+                  type: string
+                  enum: [match, league, travel]
+                  description: Selects the fee table. Invalid values fall back to match (consistent with POST).
+      responses:
+        '200':
+          description: Payment deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Payment deleted
+        '400':
+          description: Invalid JSON body or missing paymentId/type
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Non-admin user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No fee with that id for the given type
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Unexpected server error (generic message, details logged server-side)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /api/payments/mark-paid:
     post:

@@ -42,5 +42,4 @@ export interface PaymentPreferenceResult {
 export interface DeletePaymentRequest {
   paymentId: string;
   type: PaymentType;
-  players: string[];
 }
