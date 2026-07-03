@@ -20,17 +20,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<{ fee: Pa
   const { categoryId, totalAmount, availablePlayers, type } = body;
 
   if (!categoryId || totalAmount === undefined || availablePlayers === undefined) {
-    return NextResponse.json(
-      { error: 'Fields categoryId, totalAmount, and availablePlayers are required' },
-      { status: 400 },
-    );
+    return NextResponse.json({ error: 'Fields categoryId, totalAmount, and availablePlayers are required' }, { status: 400 });
   }
 
   if (totalAmount <= 0 || availablePlayers <= 0) {
-    return NextResponse.json(
-      { error: 'totalAmount and availablePlayers must be positive numbers' },
-      { status: 400 },
-    );
+    return NextResponse.json({ error: 'totalAmount and availablePlayers must be positive numbers' }, { status: 400 });
   }
 
   const paymentType: PaymentType = VALID_TYPES.includes(type as PaymentType) ? (type as PaymentType) : 'match';
@@ -56,4 +50,39 @@ export async function GET(request: NextRequest): Promise<NextResponse<{ data: Pa
 
   const fees = await paymentService.getAllCurrentFeesByCategory(profile.categoryId);
   return NextResponse.json({ data: fees });
+}
+
+export async function DELETE(request: NextRequest): Promise<NextResponse<{ message: string } | { error: string }>> {
+  const auth = requireRole(request, 'admin');
+  if (auth instanceof NextResponse) return auth;
+
+  let body: {
+    paymentId?: string;
+    type?: string;
+    players?: string[];
+  };
+  let deleted: boolean;
+
+  try {
+    body = await request.json();
+
+    const { paymentId, type, players } = body;
+
+    if (!paymentId || !type || !players) {
+      return NextResponse.json({ error: 'Fields paymentId, type, and players are required' }, { status: 400 });
+    }
+
+    const paymentType: PaymentType = VALID_TYPES.includes(type as PaymentType) ? (type as PaymentType) : 'match';
+
+    deleted = await paymentService.deletePayment(paymentId, paymentType, players);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to delete payment';
+    return NextResponse.json({ error: message }, { status: 409 });
+  }
+
+  if (!deleted) {
+    return NextResponse.json({ error: 'Payment not found' }, { status: 404 });
+  }
+
+  return NextResponse.json({ message: 'Payment deleted' });
 }

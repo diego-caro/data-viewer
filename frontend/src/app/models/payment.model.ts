@@ -38,3 +38,9 @@ export interface PaymentPreferenceResult {
   initPoint: string;
   sandboxInitPoint: string;
 }
+
+export interface DeletePaymentRequest {
+  paymentId: string;
+  type: PaymentType;
+  players: string[];
+}
