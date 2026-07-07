@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { FeeService } from '../../../services/payment.service';
 import { PlayerService } from '../../../services/player.service';
 import { CategoryFee, PaymentType } from '../../../models/payment.model';
@@ -159,7 +160,11 @@ export class AdminFeesComponent implements OnInit {
     forkJoin({
       fees: this.feeService.getCurrentFees(),
       categories: this.playerService.getCategories(),
-      enabledTravelCategories: this.fixtureService.getEnabledTravelCategories(),
+      // The enabled-travel list only disables some buttons; a fixture-API outage
+      // must not take down the whole payments page, so it degrades to an empty list.
+      enabledTravelCategories: this.fixtureService
+        .getEnabledTravelCategories()
+        .pipe(catchError(() => of([] as Category[]))),
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({

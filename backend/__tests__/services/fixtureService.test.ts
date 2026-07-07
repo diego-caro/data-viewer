@@ -11,9 +11,14 @@ import {
   StandingsEntry,
   FixtureInstance,
 } from '@/lib/types/fixture';
+import { playerService } from '@/lib/services/playerService';
+
+jest.mock('@/lib/services/playerService');
 
 const mockFetch = jest.fn();
 global.fetch = mockFetch;
+
+const mockedPlayerService = playerService as jest.Mocked<typeof playerService>;
 
 const RAW_MATCHES: RawMatch[] = [
   {
@@ -634,6 +639,183 @@ describe('FixtureService', () => {
 
       await expect(fixtureService.getFixtures(206752)).rejects.toThrow(
         'Failed to fetch instances: 500 Internal Server Error'
+      );
+    });
+  });
+
+  describe('getEnabledTravelCategories', () => {
+    const COMERCIO: RawClubWithLogo = { id: 5, razonSocial: 'Club Empleados de Comercio', logo: null };
+    const TRELEW: RawClubWithLogo = { id: 12, razonSocial: 'Trelew R.C.', logo: null };
+    const OTHER: RawClubWithLogo = { id: 8, razonSocial: 'Otro Club', logo: null };
+    const PAST = '2020-01-01T00:00:00Z';
+    const FUTURE = '2099-01-01T00:00:00Z';
+
+    const DIVISIONS: RawFixtureDivision[] = [
+      { id: 206752, nombre: 'Mixto Sub 14 A' },
+      { id: 206753, nombre: 'Mixto Sub 16 A' },
+    ];
+
+    function instance(id: number, fecha: string, numero: number): RawInstance {
+      return { id, fecha, descripcion: `Fecha ${numero}`, numero };
+    }
+
+    function rawMatch(id: number, instanceId: number, homeClubId: number, awayClubId: number, fecha: string): RawMatch {
+      return {
+        id,
+        estado: 'PENDIENTE',
+        fecha,
+        resultado: null,
+        cancha: { id: 1, nombre: 'Cancha' },
+        local: { id: id * 10, nombre: 'Division', club: { id: homeClubId, razonSocial: `Club ${homeClubId}` } },
+        visitante: { id: id * 10 + 1, nombre: 'Division', club: { id: awayClubId, razonSocial: `Club ${awayClubId}` } },
+        instancia: { id: instanceId, numero: 1 },
+      };
+    }
+
+    function mockTravelEndpoints(config: {
+      divisions?: RawFixtureDivision[];
+      byDivision: Record<number, { matches: RawMatch[]; clubs: RawClubWithLogo[]; instances: RawInstance[] }>;
+      divisionsFail?: boolean;
+    }): void {
+      const divisions = config.divisions ?? DIVISIONS;
+      mockFetch.mockImplementation((url: string) => {
+        if (url.endsWith('/fixture')) {
+          if (config.divisionsFail) {
+            return Promise.resolve({ ok: false, status: 500, statusText: 'Internal Server Error' });
+          }
+          return Promise.resolve({ ok: true, json: async () => divisions });
+        }
+        const id = Number(url.match(/\/fixture\/(\d+)\//)?.[1] ?? 0);
+        const data = config.byDivision[id];
+        if (!data) return Promise.resolve({ ok: false, status: 404, statusText: 'Not Found' });
+        if (url.endsWith('/partido')) return Promise.resolve({ ok: true, json: async () => data.matches });
+        if (url.endsWith('/club')) return Promise.resolve({ ok: true, json: async () => data.clubs });
+        if (url.endsWith('/instancia')) return Promise.resolve({ ok: true, json: async () => data.instances });
+        return Promise.resolve({ ok: false, status: 404, statusText: 'Not Found' });
+      });
+    }
+
+    beforeEach(() => {
+      mockedPlayerService.getCategoryByName.mockImplementation(async (name: string) => {
+        const map: Record<string, { id: string; name: string }> = {
+          'Mixto Sub 14 A': { id: 'cat-1', name: 'Mixto Sub 14 A' },
+          'Mixto Sub 16 A': { id: 'cat-2', name: 'Mixto Sub 16 A' },
+        };
+        return map[name] ?? null;
+      });
+    });
+
+    afterEach(() => {
+      delete process.env.CLUB_NAME;
+    });
+
+    it('should include only divisions whose next match is away for the default club', async () => {
+      mockTravelEndpoints({
+        byDivision: {
+          206752: {
+            clubs: [COMERCIO, TRELEW],
+            instances: [instance(301, PAST, 1), instance(300, FUTURE, 3)],
+            matches: [rawMatch(1, 300, TRELEW.id, COMERCIO.id, FUTURE)],
+          },
+          206753: {
+            clubs: [COMERCIO, OTHER],
+            instances: [instance(400, FUTURE, 2)],
+            matches: [rawMatch(2, 400, COMERCIO.id, OTHER.id, FUTURE)],
+          },
+        },
+      });
+
+      const result = await fixtureService.getEnabledTravelCategories();
+
+      expect(result).toEqual([{ id: 'cat-1', name: 'Mixto Sub 14 A' }]);
+    });
+
+    it('should exclude a division whose next match is at home', async () => {
+      mockTravelEndpoints({
+        divisions: [{ id: 206752, nombre: 'Mixto Sub 14 A' }],
+        byDivision: {
+          206752: {
+            clubs: [COMERCIO, OTHER],
+            instances: [instance(300, FUTURE, 1)],
+            matches: [rawMatch(1, 300, COMERCIO.id, OTHER.id, FUTURE)],
+          },
+        },
+      });
+
+      const result = await fixtureService.getEnabledTravelCategories();
+
+      expect(result).toEqual([]);
+    });
+
+    it('should return an empty array when the club is not found in any division', async () => {
+      mockTravelEndpoints({
+        byDivision: {
+          206752: { clubs: [TRELEW], instances: [instance(300, FUTURE, 1)], matches: [rawMatch(1, 300, TRELEW.id, OTHER.id, FUTURE)] },
+          206753: { clubs: [OTHER], instances: [instance(400, FUTURE, 1)], matches: [] },
+        },
+      });
+
+      const result = await fixtureService.getEnabledTravelCategories();
+
+      expect(result).toEqual([]);
+      expect(mockedPlayerService.getCategoryByName).not.toHaveBeenCalled();
+    });
+
+    it('should return an empty array when there are no upcoming instances', async () => {
+      mockTravelEndpoints({
+        byDivision: {
+          206752: { clubs: [COMERCIO], instances: [instance(300, PAST, 1)], matches: [rawMatch(1, 300, TRELEW.id, COMERCIO.id, PAST)] },
+          206753: { clubs: [COMERCIO], instances: [], matches: [] },
+        },
+      });
+
+      const result = await fixtureService.getEnabledTravelCategories();
+
+      expect(result).toEqual([]);
+    });
+
+    it('should skip a division when no matching category exists', async () => {
+      mockedPlayerService.getCategoryByName.mockResolvedValue(null);
+      mockTravelEndpoints({
+        divisions: [{ id: 206752, nombre: 'Mixto Sub 14 A' }],
+        byDivision: {
+          206752: {
+            clubs: [COMERCIO, TRELEW],
+            instances: [instance(300, FUTURE, 1)],
+            matches: [rawMatch(1, 300, TRELEW.id, COMERCIO.id, FUTURE)],
+          },
+        },
+      });
+
+      const result = await fixtureService.getEnabledTravelCategories();
+
+      expect(result).toEqual([]);
+      expect(mockedPlayerService.getCategoryByName).toHaveBeenCalledWith('Mixto Sub 14 A');
+    });
+
+    it('should honor the CLUB_NAME environment override when resolving the club', async () => {
+      process.env.CLUB_NAME = 'Trelew';
+      mockTravelEndpoints({
+        divisions: [{ id: 206752, nombre: 'Mixto Sub 14 A' }],
+        byDivision: {
+          206752: {
+            clubs: [COMERCIO, TRELEW],
+            instances: [instance(300, FUTURE, 1)],
+            matches: [rawMatch(1, 300, COMERCIO.id, TRELEW.id, FUTURE)],
+          },
+        },
+      });
+
+      const result = await fixtureService.getEnabledTravelCategories();
+
+      expect(result).toEqual([{ id: 'cat-1', name: 'Mixto Sub 14 A' }]);
+    });
+
+    it('should propagate errors when the divisions request fails', async () => {
+      mockTravelEndpoints({ divisionsFail: true, byDivision: {} });
+
+      await expect(fixtureService.getEnabledTravelCategories()).rejects.toThrow(
+        'Failed to fetch divisions: 500 Internal Server Error'
       );
     });
   });

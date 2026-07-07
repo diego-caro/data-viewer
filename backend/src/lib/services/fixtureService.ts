@@ -169,32 +169,49 @@ async function getFixtures(fixtureId: number): Promise<FixtureRound[]> {
 
 async function getEnabledTravelCategories(): Promise<Category[]> {
   const divisions = await getDivisions();
+
+  const divisionData = await Promise.all(
+    divisions.map(async (division) => {
+      const [matches, clubs, instances] = await Promise.all([
+        getMatches(division.id),
+        getClubs(division.id),
+        getInstances(division.id),
+      ]);
+      return { division, matches, clubs, instances };
+    }),
+  );
+
+  const clubName = process.env.CLUB_NAME || 'Comercio';
+  const defaultClubId = divisionData
+    .flatMap((entry) => entry.clubs)
+    .find((club) => club.name.includes(clubName))?.id;
+
+  if (!defaultClubId) {
+    return [];
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
   const enabledTravelCategories: Category[] = [];
 
-  let defaultClubId = 0;
-
-  await Promise.all(divisions.map(async (division) => {
-    const [matches, clubs, instances] = await Promise.all([getMatches(division.id), getClubs(division.id), getInstances(division.id)]);
-
-    if (defaultClubId === 0) {
-      defaultClubId = clubs.find((club) => club.name.includes(process.env.CLUB_NAME || 'Comercio'))?.id || 0;
+  for (const { division, matches, instances } of divisionData) {
+    const nextInstance = instances.find((instance) => instance.date > today);
+    if (!nextInstance) {
+      continue;
     }
 
-    const filteredInstances = instances.find((instance) => instance.date > new Date().toISOString().slice(0, 10));
-
-    if (defaultClubId !== 0 && filteredInstances) {
-      const nextMatch = matches.find((match) => match.instance === filteredInstances.id && match.awayTeam.clubId === defaultClubId);
-
-      if (nextMatch) {
-        const category = await playerService.getCategoryByName(division.name);
-        if (category) {
-          console.log(`Adding category ${category.name} for division ${division.name} with next match on ${nextMatch.date}`);
-          enabledTravelCategories.push(category);
-        }
-      }
+    const nextMatch = matches.find(
+      (match) => match.instance === nextInstance.id && match.awayTeam.clubId === defaultClubId,
+    );
+    if (!nextMatch) {
+      continue;
     }
-  }));
-  
+
+    const category = await playerService.getCategoryByName(division.name);
+    if (category) {
+      enabledTravelCategories.push(category);
+    }
+  }
+
   return enabledTravelCategories;
 }
 
