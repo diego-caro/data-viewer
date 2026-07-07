@@ -129,9 +129,14 @@ async function changeCaptain(
   }
 }
 
+async function getCategoryByName(categoryName: string): Promise<Category | null> {
+  return queryOne<Category>(`SELECT id, name FROM categories WHERE $1 LIKE '%' || name || '%'`, [`${categoryName}`]);
+}
+
 export const playerService = {
   getCategories,
   getPlayersByCategory,
   getCategoryById,
+  getCategoryByName,
   changeCaptain,
 };

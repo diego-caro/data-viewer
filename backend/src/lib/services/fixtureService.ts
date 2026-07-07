@@ -12,6 +12,8 @@ import {
   RawInstance,
   FixtureRound,
 } from '@/lib/types/fixture';
+import { Category } from '../types/player';
+import { playerService } from '@/lib/services/playerService';
 
 const HOCKEY_CHUBUT_BASE = 'https://sistema.hockeychubut.com.ar/api/public';
 const DEFAULT_TOURNAMENT_ID = '205151';
@@ -156,13 +158,61 @@ async function getFixtures(fixtureId: number): Promise<FixtureRound[]> {
       }
     });
   });
-  
+
   return instances.map((instance) => ({
     date: instance.date,
     description: instance.description,
     round: instance.round,
     matches: matches.filter((match) => match.instance === instance.id),
   }));
+}
+
+async function getEnabledTravelCategories(): Promise<Category[]> {
+  const divisions = await getDivisions();
+
+  const divisionData = await Promise.all(
+    divisions.map(async (division) => {
+      const [matches, clubs, instances] = await Promise.all([
+        getMatches(division.id),
+        getClubs(division.id),
+        getInstances(division.id),
+      ]);
+      return { division, matches, clubs, instances };
+    }),
+  );
+
+  const clubName = process.env.CLUB_NAME || 'Comercio';
+  const defaultClubId = divisionData
+    .flatMap((entry) => entry.clubs)
+    .find((club) => club.name.includes(clubName))?.id;
+
+  if (!defaultClubId) {
+    return [];
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const enabledTravelCategories: Category[] = [];
+
+  for (const { division, matches, instances } of divisionData) {
+    const nextInstance = instances.find((instance) => instance.date > today);
+    if (!nextInstance) {
+      continue;
+    }
+
+    const nextMatch = matches.find(
+      (match) => match.instance === nextInstance.id && match.awayTeam.clubId === defaultClubId,
+    );
+    if (!nextMatch) {
+      continue;
+    }
+
+    const category = await playerService.getCategoryByName(division.name);
+    if (category) {
+      enabledTravelCategories.push(category);
+    }
+  }
+
+  return enabledTravelCategories;
 }
 
 export const fixtureService = {
@@ -172,4 +222,5 @@ export const fixtureService = {
   getStandings,
   getInstances,
   getFixtures,
+  getEnabledTravelCategories,
 };

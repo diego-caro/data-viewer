@@ -1,7 +1,7 @@
 # Development Guide
 
 > This document is a living guide. Updated automatically after each completed ticket.
-> Last updated: SCRUM-48 — Admin can delete a payment; shared confirmation modal component
+> Last updated: SCRUM-49 — Travel fees restricted to categories with an upcoming away match (GET /api/fixture/categories)
 
 ## Project Overview
 App that reads data from an external REST API and visualizes it in a different way.
@@ -50,6 +50,7 @@ MP_CLIENT_ID=your-mp-app-client-id          # Mercado Pago app client ID (requir
 MP_CLIENT_SECRET=your-mp-app-client-secret  # Mercado Pago app client secret (required for captain OAuth flow)
 MP_REDIRECT_URI=http://localhost:4200/mp/callback  # OAuth redirect URI (must match MP app config)
 TOURNAMENT_ID=205151                               # Hockey Chubut tournament ID (default: 205151, current tournament)
+CLUB_NAME=                                          # Home club name matched against fixture clubs for away detection (default: "Comercio")
 FRONTEND_URL=                                      # Production frontend URL for CORS (e.g., https://your-app.vercel.app)
 ```
 
@@ -96,7 +97,7 @@ backend/                        → Next.js 14 App Router (API server)
   src/app/api/users/            → User management routes (list, create) — admin only
   src/app/api/users/[id]/number/ → PATCH: update jersey number — admin only
   src/app/api/categories/[id]/captain/ → PUT: change captain for a category — admin only
-  src/app/api/fixture/           → Fixture proxy routes (divisions, matches, clubs, standings)
+  src/app/api/fixture/           → Fixture proxy routes (divisions, matches, clubs, standings, categories)
   src/app/api/payments/          → Payment management routes (list, create, mark-paid, pay, webhook, verify-payment)
   src/app/api/mp/              → Mercado Pago OAuth routes (auth-url, callback, status)
   src/lib/db.ts                 → PostgreSQL connection pool + schema init (users, categories, match_fees, match_player_fees, league_fees, league_player_fees, travel_fees, travel_player_fees, captain_mp_config)
@@ -163,6 +164,7 @@ All external data fetching is isolated in `backend/src/lib/services/`. API route
 | SCRUM-42 | Rename frontend fee files/folders to payments — `fee.model.ts` → `payment.model.ts`, `fee.service.ts` → `payment.service.ts`, `pages/fees/` → `pages/payments/`, `pages/admin/fees/` → `pages/admin/payments/`, all imports updated | Done |
 | SCRUM-43 | Dashboard fee collection charts with tabs — admin dashboard fee charts grouped by payment type tabs (Match Fee, League Fee, Travel), client-side filtering, empty tab state, Chart.js instances properly destroyed on tab switch | Done |
 | SCRUM-48 | Admin can delete a payment — delete button per fee card, shared confirmation `ModalComponent` (`shared/components/modal/`), `DELETE /api/payments`, player fees removed via DB cascade, error banner on failure | Done |
+| SCRUM-49 | Travel fees restricted to away categories — `GET /api/fixture/categories` returns categories whose next fixture is an away match for the home club (`CLUB_NAME` env); admin travel tab disables the "configure" button for non-away categories | Done |
 
 ## API Routes
 > Updated automatically when new routes are added.
@@ -175,6 +177,7 @@ All external data fetching is isolated in `backend/src/lib/services/`. API route
 | GET | `/api/fixture/matches?fixtureId=X` | Proxy: matches for a division from Hockey Chubut API (normalized) — auth required |
 | GET | `/api/fixture/clubs?fixtureId=X` | Proxy: clubs with base64 logos for a division — auth required |
 | GET | `/api/fixture/standings?fixtureId=X` | Proxy: standings table for a division from Hockey Chubut API (normalized) — auth required |
+| GET | `/api/fixture/categories` | Categories with an upcoming away match (home club via `CLUB_NAME` env) — used to enable travel fee config — auth required |
 | POST | `/api/auth/login` | Authenticate user — returns JWT token + user profile (401 on invalid credentials) |
 | GET | `/api/auth/me` | Get current user profile from JWT (requires `Authorization: Bearer <token>`) |
 | GET | `/api/users` | List all users — admin only (401/403 for non-admin) |
@@ -302,3 +305,6 @@ All external data fetching is isolated in `backend/src/lib/services/`. API route
 - `DELETE /api/payments` deletes only the fee row — player fee rows are removed by the `ON DELETE CASCADE` foreign keys defined in `db.ts`; the API intentionally does not accept player fee ids from the client (SCRUM-48)
 - DELETE route error mapping: 400 for malformed/incomplete body, 404 when the fee does not exist, generic 500 for unexpected failures (details logged server-side only, never leaked to the client) (SCRUM-48)
 - Shared `ModalComponent` (`frontend/src/app/shared/components/modal/`) — generic confirmation dialog with `title`/`description`/`buttonText`/`showConfirm` inputs and `confirmed`/`cancelled` outputs; used by admin users and admin payments delete flows (SCRUM-48)
+- Travel fees can only be configured for categories with an upcoming away match — `fixtureService.getEnabledTravelCategories()` aggregates all divisions, resolves the home club once (deterministically, `CLUB_NAME` env, default "Comercio"), and returns each division whose next upcoming instance has the club as the away team, mapped to its player category by name (SCRUM-49)
+- Away-match badge on the admin travel tab (SCRUM-38) replaced by disabling the "configure" button for non-away categories — the enable list comes from `GET /api/fixture/categories` instead of per-match badge computation (SCRUM-49)
+- Admin payments `loadData` wraps `getEnabledTravelCategories()` in its own `catchError(() => of([]))` inside the `forkJoin` — a fixture-API outage degrades to an empty enable-list instead of failing the whole payments page (SCRUM-49)
