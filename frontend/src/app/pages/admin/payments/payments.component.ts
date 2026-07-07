@@ -4,15 +4,12 @@ import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { forkJoin, of } from 'rxjs';
-import { catchError, switchMap } from 'rxjs/operators';
 import { FeeService } from '../../../services/payment.service';
 import { PlayerService } from '../../../services/player.service';
-import { FixtureService } from '../../../services/fixture.service';
 import { CategoryFee, PaymentType } from '../../../models/payment.model';
-import { FixtureMatch } from '../../../models/fixture.model';
 import { Category } from '../../../models/player.model';
-import { environment } from '../../../../environments/environment';
 import { ModalComponent } from '../../../shared/components/modal/modal.component';
+import { FixtureService } from '../../../services/fixture.service';
 
 @Component({
   selector: 'app-admin-fees',
@@ -29,10 +26,10 @@ export class AdminFeesComponent implements OnInit {
 
   fees: CategoryFee[] = [];
   categories: Category[] = [];
+  enabledTravelCategories: Category[] = [];
   loading = true;
   error: string | null = null;
   activeTab: PaymentType = 'match';
-  isAway = false;
 
   showForm = signal(false);
   formLoading = signal(false);
@@ -57,42 +54,6 @@ export class AdminFeesComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadData();
-  }
-
-  private loadData(): void {
-    forkJoin({
-      fees: this.feeService.getCurrentFees(),
-      categories: this.playerService.getCategories(),
-    })
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: ({ fees, categories }) => {
-          this.fees = fees;
-          this.categories = categories;
-          this.loading = false;
-        },
-        error: () => {
-          this.error = this.translate.instant('ADMIN_PAYMENTS.ERROR_LOAD');
-          this.loading = false;
-        },
-      });
-
-    this.fixtureService
-      .getDivisions()
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        switchMap((divisions) => (divisions.length > 0 ? this.fixtureService.getMatches(divisions[0].id) : of([] as FixtureMatch[]))),
-        catchError(() => of([] as FixtureMatch[])),
-      )
-      .subscribe((matches) => {
-        const now = new Date();
-        const upcoming = matches
-          .filter((m) => m.status === 'pending' && new Date(m.date) > now)
-          .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-        if (upcoming.length > 0) {
-          this.isAway = upcoming[0].awayTeam.clubName.includes(environment.clubName);
-        }
-      });
   }
 
   setTab(tab: PaymentType): void {
@@ -182,6 +143,35 @@ export class AdminFeesComponent implements OnInit {
         error: () => {
           this.deleteError.set(this.translate.instant('ADMIN_PAYMENTS.ERROR_DELETE'));
           this.deletePayment.set(null);
+        },
+      });
+  }
+
+  isEnabledTravelCategory(categoryId: string): boolean {
+    if (this.activeTab !== 'travel') {
+      return false;
+    }
+    
+    return !this.enabledTravelCategories.some((c) => c.id === categoryId);
+  }
+
+  private loadData(): void {
+    forkJoin({
+      fees: this.feeService.getCurrentFees(),
+      categories: this.playerService.getCategories(),
+      enabledTravelCategories: this.fixtureService.getEnabledTravelCategories(),
+    })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ({ fees, categories, enabledTravelCategories }) => {
+          this.fees = fees;
+          this.categories = categories;
+          this.enabledTravelCategories = enabledTravelCategories;
+          this.loading = false;
+        },
+        error: () => {
+          this.error = this.translate.instant('ADMIN_PAYMENTS.ERROR_LOAD');
+          this.loading = false;
         },
       });
   }

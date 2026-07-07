@@ -12,6 +12,8 @@ import {
   RawInstance,
   FixtureRound,
 } from '@/lib/types/fixture';
+import { Category } from '../types/player';
+import { playerService } from '@/lib/services/playerService';
 
 const HOCKEY_CHUBUT_BASE = 'https://sistema.hockeychubut.com.ar/api/public';
 const DEFAULT_TOURNAMENT_ID = '205151';
@@ -156,13 +158,44 @@ async function getFixtures(fixtureId: number): Promise<FixtureRound[]> {
       }
     });
   });
-  
+
   return instances.map((instance) => ({
     date: instance.date,
     description: instance.description,
     round: instance.round,
     matches: matches.filter((match) => match.instance === instance.id),
   }));
+}
+
+async function getEnabledTravelCategories(): Promise<Category[]> {
+  const divisions = await getDivisions();
+  const enabledTravelCategories: Category[] = [];
+
+  let defaultClubId = 0;
+
+  await Promise.all(divisions.map(async (division) => {
+    const [matches, clubs, instances] = await Promise.all([getMatches(division.id), getClubs(division.id), getInstances(division.id)]);
+
+    if (defaultClubId === 0) {
+      defaultClubId = clubs.find((club) => club.name.includes(process.env.CLUB_NAME || 'Comercio'))?.id || 0;
+    }
+
+    const filteredInstances = instances.find((instance) => instance.date > new Date().toISOString().slice(0, 10));
+
+    if (defaultClubId !== 0 && filteredInstances) {
+      const nextMatch = matches.find((match) => match.instance === filteredInstances.id && match.awayTeam.clubId === defaultClubId);
+
+      if (nextMatch) {
+        const category = await playerService.getCategoryByName(division.name);
+        if (category) {
+          console.log(`Adding category ${category.name} for division ${division.name} with next match on ${nextMatch.date}`);
+          enabledTravelCategories.push(category);
+        }
+      }
+    }
+  }));
+  
+  return enabledTravelCategories;
 }
 
 export const fixtureService = {
@@ -172,4 +205,5 @@ export const fixtureService = {
   getStandings,
   getInstances,
   getFixtures,
+  getEnabledTravelCategories,
 };
