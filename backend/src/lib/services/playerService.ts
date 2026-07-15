@@ -1,5 +1,5 @@
 import { query, queryOne, getClient } from '@/lib/db';
-import { Player, Category } from '@/lib/types/player';
+import { Player, Category, CategoryWithPlayers, CategoriesResponse } from '@/lib/types/player';
 import { UserProfile } from '@/lib/types/user';
 
 interface PlayerRow {
@@ -55,7 +55,7 @@ async function getPlayersByCategory(categoryId: string): Promise<Player[]> {
      FROM users
      WHERE role IN ('player', 'captain') AND category_id = $1
      ORDER BY last_name, first_name`,
-    [categoryId]
+    [categoryId],
   );
   return rows.map(rowToPlayer);
 }
@@ -66,11 +66,11 @@ async function getCategoryById(categoryId: string): Promise<Category | null> {
 
 async function changeCaptain(
   categoryId: string,
-  newCaptainUserId: string
+  newCaptainUserId: string,
 ): Promise<{ newCaptain: UserProfile; oldCaptain: UserProfile | null }> {
   const newCaptainRow = await queryOne<{ id: string; category_id: string; role: string }>(
     `SELECT id, category_id, role FROM users WHERE id = $1`,
-    [newCaptainUserId]
+    [newCaptainUserId],
   );
 
   if (!newCaptainRow || newCaptainRow.category_id !== categoryId) {
@@ -91,24 +91,21 @@ async function changeCaptain(
 
     const oldCaptainResult = await client.query(
       `UPDATE users SET role = 'player' WHERE category_id = $1 AND role = 'captain' RETURNING id`,
-      [categoryId]
+      [categoryId],
     );
 
-    await client.query(
-      `UPDATE users SET role = 'captain' WHERE id = $1`,
-      [newCaptainUserId]
-    );
+    await client.query(`UPDATE users SET role = 'captain' WHERE id = $1`, [newCaptainUserId]);
 
     const newResult = await client.query(
       `SELECT id, email, role, first_name, last_name, category_id, player_number FROM users WHERE id = $1`,
-      [newCaptainUserId]
+      [newCaptainUserId],
     );
 
     let oldCaptainProfile: UserProfile | null = null;
     if (oldCaptainResult.rows.length > 0) {
       const oldResult = await client.query(
         `SELECT id, email, role, first_name, last_name, category_id, player_number FROM users WHERE id = $1`,
-        [oldCaptainResult.rows[0].id]
+        [oldCaptainResult.rows[0].id],
       );
       if (oldResult.rows.length > 0) {
         oldCaptainProfile = rowToProfile(oldResult.rows[0] as UserRow);
@@ -133,10 +130,27 @@ async function getCategoryByName(categoryName: string): Promise<Category | null>
   return queryOne<Category>(`SELECT id, name FROM categories WHERE $1 LIKE '%' || name || '%'`, [`${categoryName}`]);
 }
 
+async function getCategoriesWithPlayers(): Promise<CategoryWithPlayers[]> {
+  const result = await query<CategoryWithPlayers>(`
+  SELECT
+    c.*,
+    COALESCE(
+      json_agg(u.* ORDER BY u.first_name, u.last_name) FILTER (WHERE u.id IS NOT NULL),
+      '[]'
+    ) AS players
+  FROM categories c
+  LEFT JOIN users u ON u.category_id = c.id
+  GROUP BY c.id
+`);
+
+  return result;
+}
+
 export const playerService = {
   getCategories,
   getPlayersByCategory,
   getCategoryById,
   getCategoryByName,
   changeCaptain,
+  getCategoriesWithPlayers,
 };
