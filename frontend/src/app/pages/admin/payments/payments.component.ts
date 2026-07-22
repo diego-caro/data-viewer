@@ -152,7 +152,7 @@ export class AdminFeesComponent implements OnInit {
     if (this.activeTab !== 'travel') {
       return false;
     }
-    
+
     return !this.enabledTravelCategories.some((c) => c.id === categoryId);
   }
 
@@ -160,11 +160,10 @@ export class AdminFeesComponent implements OnInit {
     forkJoin({
       fees: this.feeService.getCurrentFees(),
       categories: this.playerService.getCategories(),
+
       // The enabled-travel list only disables some buttons; a fixture-API outage
       // must not take down the whole payments page, so it degrades to an empty list.
-      enabledTravelCategories: this.fixtureService
-        .getEnabledTravelCategories()
-        .pipe(catchError(() => of([] as Category[]))),
+      enabledTravelCategories: this.playerService.getEnabledTravelCategories().pipe(catchError(() => of([] as Category[]))),
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({

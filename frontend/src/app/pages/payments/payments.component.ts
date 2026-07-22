@@ -110,15 +110,12 @@ export class PlayerFeesComponent implements OnInit {
     this.isCaptain = user?.role === 'captain';
 
     const fees$ = this.feeService.getCurrentFees();
-    const matches$ = this.fixtureService.getDivisions().pipe(
-      switchMap((divisions) => (divisions.length > 0 ? this.fixtureService.getMatches(divisions[0].id) : of([] as FixtureMatch[]))),
-      catchError(() => of([] as FixtureMatch[])),
-    );
+    const match$ = this.fixtureService.getNextMatchByCategory(user?.categoryId as string);
 
-    forkJoin([fees$, matches$])
+    forkJoin([fees$, match$])
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: ([fees, matches]) => {
+        next: ([fees, match]) => {
           if (user) {
             const matchFee = fees.find((f) => f.type === 'match');
             const league = fees.find((f) => f.type === 'league');
@@ -139,13 +136,13 @@ export class PlayerFeesComponent implements OnInit {
           }
 
           const now = new Date();
-          const upcomingMatches = matches
-            .filter((m) => m.status === 'pending' && new Date(m.date) > now)
-            .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
-          if (upcomingMatches.length > 0) {
-            const nextMatchDate = new Date(upcomingMatches[0].date);
-            this.daysUntilMatch = Math.ceil((nextMatchDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+          if (match) {
+            const nextMatchDate = new Date(match.date);
+
+            if (nextMatchDate > now) {
+              this.daysUntilMatch = Math.ceil((nextMatchDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+            }
           }
 
           this.loading = false;

@@ -1,6 +1,7 @@
 import { query, queryOne, getClient } from '@/lib/db';
-import { Player, Category, CategoryWithPlayers, CategoriesResponse } from '@/lib/types/player';
+import { Player, Category, CategoryWithPlayers } from '@/lib/types/player';
 import { UserProfile } from '@/lib/types/user';
+import { fixtureService } from './fixtureService';
 
 interface PlayerRow {
   id: string;
@@ -45,7 +46,11 @@ function rowToProfile(row: UserRow): UserProfile {
   };
 }
 
-async function getCategories(): Promise<Category[]> {
+async function getCategories(travelOnly: boolean): Promise<Category[]> {
+  if (travelOnly) {
+    return getEnabledTravelCategories();
+  }
+
   return query<Category>('SELECT id, name FROM categories ORDER BY id');
 }
 
@@ -127,7 +132,10 @@ async function changeCaptain(
 }
 
 async function getCategoryByName(categoryName: string): Promise<Category | null> {
-  return queryOne<Category>(`SELECT id, name FROM categories WHERE $1 LIKE '%' || name || '%'`, [`${categoryName}`]);
+  return queryOne<Category>(
+    `SELECT id, name FROM categories WHERE $1 LIKE '%' || name || '%' ORDER BY (name = 'Caballeros') DESC, length(name) DESC LIMIT 1`,
+    [`${categoryName}`],
+  );
 }
 
 async function getCategoriesWithPlayers(): Promise<CategoryWithPlayers[]> {
@@ -146,6 +154,49 @@ async function getCategoriesWithPlayers(): Promise<CategoryWithPlayers[]> {
   return result;
 }
 
+async function getEnabledTravelCategories(): Promise<Category[]> {
+  const clubName = process.env.CLUB_NAME || 'Comercio';
+  const divisions = await fixtureService.getDivisions();
+
+  const divisionData = await Promise.all(
+    divisions.map(async (division) => {
+      const [matches, clubs, instances] = await Promise.all([
+        fixtureService.getMatches(division.id),
+        fixtureService.getClubs(division.id),
+        fixtureService.getInstances(division.id),
+      ]);
+      return { division, matches, clubs, instances };
+    }),
+  );
+
+  const defaultClubId = divisionData.flatMap((entry) => entry.clubs).find((club) => club.name.includes(clubName))?.id;
+
+  if (!defaultClubId) {
+    return [];
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const enabledTravelCategories: Category[] = [];
+
+  for (const { division, matches, instances } of divisionData) {
+    const nextInstance = instances.find((instance) => instance.date > today);
+    if (!nextInstance) {
+      continue;
+    }
+    const nextMatch = matches.some((match) => match.instance === nextInstance.id && match.awayTeam.clubId === defaultClubId);
+    if (!nextMatch) {
+      continue;
+    }
+
+    const category = await playerService.getCategoryByName(division.name);
+    if (category) {
+      enabledTravelCategories.push(category);
+    }
+  }
+
+  return enabledTravelCategories;
+}
+
 export const playerService = {
   getCategories,
   getPlayersByCategory,
@@ -153,4 +204,5 @@ export const playerService = {
   getCategoryByName,
   changeCaptain,
   getCategoriesWithPlayers,
+  getEnabledTravelCategories,
 };

@@ -7,20 +7,15 @@ export async function GET(request: NextRequest): Promise<NextResponse<Categories
   const auth = requireAuth(request);
   if (auth instanceof NextResponse) return auth;
 
-  const { searchParams } = new URL(request.url);
-  const includePlayers = searchParams.get('include');
+  const searchParams = request.nextUrl.searchParams;
+  const travelOnly = searchParams.get('travel') === 'true';
+  const withPlayers = searchParams.get('include') === 'players';
 
-  if (includePlayers === 'players') {
-    try {
-      const categoriesWithPlayers = await playerService.getCategoriesWithPlayers();
+  try {
+    const data = withPlayers ? await playerService.getCategoriesWithPlayers() : await playerService.getCategories(travelOnly);
 
-      return NextResponse.json({ data: categoriesWithPlayers });
-    } catch {
-      return NextResponse.json({ error: 'Failed to fetch categories with players' }, { status: 500 });
-    }
+    return NextResponse.json({ data });
+  } catch {
+    return NextResponse.json({ error: 'Failed to fetch categories with players' }, { status: 500 });
   }
-
-  const categories = await playerService.getCategories();
-
-  return NextResponse.json({ data: categories });
 }

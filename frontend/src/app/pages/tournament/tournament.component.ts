@@ -45,7 +45,13 @@ export class TournamentComponent implements OnInit {
             this.loadingDivisions = false;
             return;
           }
-          this.loadCategories(divisions);
+
+          this.divisions = divisions;
+          this.selectedDivisionId.set(divisions[0].id);
+          this.loadFixtureData(divisions[0].id);
+          this.loadStandings(divisions[0].id);
+
+          this.loadingDivisions = false;
         },
         error: () => {
           this.error = this.translate.instant('FIXTURE.ERROR_DIVISIONS');
@@ -83,8 +89,8 @@ export class TournamentComponent implements OnInit {
     this.loadingContent = true;
     this.error = null;
 
-    
-      this.fixtureService.getFixtures(fixtureId)
+    this.fixtureService
+      .getFixtures(fixtureId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (matches) => {
@@ -117,7 +123,7 @@ export class TournamentComponent implements OnInit {
       });
   }
 
-  private loadCategories(divisions: FixtureDivision[]): void {
+  private loadClubCategories(divisions: FixtureDivision[]): void {
     const standingsRequests = divisions.map((division) =>
       this.fixtureService.getStandings(division.id).pipe(
         map((standings) => ({ division, standings })),

@@ -34,7 +34,6 @@ export class DashboardComponent implements OnInit, AfterViewChecked, OnDestroy {
   private readonly el = inject(ElementRef);
   private readonly zone = inject(NgZone);
   private charts: Chart[] = [];
-  private chartsRendered = false;
 
   feeCharts: FeeChartData[] = [];
   feeActiveTab: PaymentType = 'league';
@@ -59,7 +58,6 @@ export class DashboardComponent implements OnInit, AfterViewChecked, OnDestroy {
             this.loadCharts();
 
             this.loading = false;
-            this.chartsRendered = false;
           },
           error: () => {
             this.error = this.translate.instant('DASHBOARD.ERROR');
@@ -119,14 +117,13 @@ export class DashboardComponent implements OnInit, AfterViewChecked, OnDestroy {
   }
 
   ngAfterViewChecked(): void {
-    if (this.chartsRendered || this.loading || this.error) {
+    if (this.loading || this.error) {
       return;
     }
     const feeCanvases = this.el.nativeElement.querySelectorAll('canvas[data-fee-chart-index]') as NodeListOf<HTMLCanvasElement>;
     if (feeCanvases.length === 0) {
       return;
     }
-    this.chartsRendered = true;
     this.zone.runOutsideAngular(() => {
       feeCanvases.forEach((canvas) => {
         const index = Number(canvas.dataset['feeChartIndex']);

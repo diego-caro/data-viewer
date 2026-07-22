@@ -29,4 +29,11 @@ export class PlayerService {
       catchError((error: HttpErrorResponse) => throwError(() => error)),
     );
   }
+
+  getEnabledTravelCategories(): Observable<Category[]> {
+      return this.http.get<CategoriesResponse>(`${this.apiUrl}/categories?travel=true`).pipe(
+        map((response) => response.data),
+        catchError((error: HttpErrorResponse) => throwError(() => error)),
+      );
+    }
 }
