@@ -44,9 +44,11 @@ export class DashboardComponent implements OnInit, AfterViewChecked, OnDestroy {
   travelStatus: PaymentStatus = null;
   loading = true;
   error: string | null = null;
+  isAdmin = false;
 
   ngOnInit(): void {
     const user = this.authService.user();
+    this.isAdmin = user?.role === 'admin';
 
     if (user?.role === 'admin') {
       this.feeService

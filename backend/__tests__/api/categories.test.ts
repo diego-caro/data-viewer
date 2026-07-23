@@ -50,4 +50,39 @@ describe('GET /api/categories', () => {
     const response = await GET(createRequest('/api/categories'));
     expect(response.status).toBe(401);
   });
+
+  it('should request travel-enabled categories when travel=true', async () => {
+    const enabled = [{ id: 'cat-2', name: 'Sub 16' }];
+    mockedPlayerService.getCategories.mockResolvedValue(enabled);
+
+    const response = await GET(createRequest('/api/categories?travel=true', 'Bearer valid-token'));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(mockedPlayerService.getCategories).toHaveBeenCalledWith(true);
+    expect(body.data).toEqual(enabled);
+  });
+
+  it('should return categories with players when include=players', async () => {
+    const withPlayers = [{ id: 'cat-1', name: 'Sub 14', players: [] }];
+    mockedPlayerService.getCategoriesWithPlayers.mockResolvedValue(withPlayers);
+
+    const response = await GET(createRequest('/api/categories?include=players', 'Bearer valid-token'));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(mockedPlayerService.getCategoriesWithPlayers).toHaveBeenCalledTimes(1);
+    expect(mockedPlayerService.getCategories).not.toHaveBeenCalled();
+    expect(body.data).toEqual(withPlayers);
+  });
+
+  it('should return 500 when the service throws', async () => {
+    mockedPlayerService.getCategories.mockRejectedValue(new Error('DB down'));
+
+    const response = await GET(createRequest('/api/categories', 'Bearer valid-token'));
+    const body = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(body.error).toBeDefined();
+  });
 });

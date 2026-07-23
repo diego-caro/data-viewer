@@ -81,4 +81,29 @@ describe('PlayerService', () => {
       req.flush('Not Found', { status: 404, statusText: 'Not Found' });
     });
   });
+
+  describe('getEnabledTravelCategories', () => {
+    it('should fetch travel-enabled categories from the travel endpoint', () => {
+      const mockCategories: Category[] = [{ id: 'cat-2', name: 'Sub 16' }];
+
+      service.getEnabledTravelCategories().subscribe((categories) => {
+        expect(categories).toEqual(mockCategories);
+      });
+
+      const req = httpMock.expectOne(`${environment.apiBaseUrl}/categories?travel=true`);
+      expect(req.request.method).toBe('GET');
+      req.flush({ data: mockCategories });
+    });
+
+    it('should propagate errors', () => {
+      service.getEnabledTravelCategories().subscribe({
+        error: (error) => {
+          expect(error).toBeTruthy();
+        },
+      });
+
+      const req = httpMock.expectOne(`${environment.apiBaseUrl}/categories?travel=true`);
+      req.flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
+    });
+  });
 });

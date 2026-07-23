@@ -321,21 +321,52 @@ describe('FixtureService', () => {
   });
 
   describe('getDivisions', () => {
-    it('should fetch divisions from external API', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => RAW_DIVISIONS,
+    function rawStanding(nombreClub: string): RawStandingsEntry {
+      return {
+        clubId: 1, nombreClub, logoClub: null, posicion: 1, puntos: 0,
+        partidosJugados: 0, partidosGanados: 0, partidosEmpatados: 0, partidosPerdidos: 0,
+        golesFavor: 0, golesContra: 0, diferenciaGoles: 0,
+      };
+    }
+
+    // getDivisions now fetches each division's standings and keeps only the
+    // divisions where the club (default "Comercio") appears in the table.
+    function mockDivisions(
+      divisions: RawFixtureDivision[],
+      standingsByDivision: Record<number, RawStandingsEntry[]>,
+      opts?: { fixtureFail?: boolean; standingsFail?: boolean },
+    ): void {
+      mockFetch.mockImplementation((url: string) => {
+        if (url.endsWith('/fixture')) {
+          if (opts?.fixtureFail) {
+            return Promise.resolve({ ok: false, status: 500, statusText: 'Internal Server Error' });
+          }
+          return Promise.resolve({ ok: true, json: async () => divisions });
+        }
+        if (url.endsWith('/tabla-posiciones')) {
+          if (opts?.standingsFail) {
+            return Promise.resolve({ ok: false, status: 503, statusText: 'Service Unavailable' });
+          }
+          const id = Number(url.match(/\/fixture\/(\d+)\/tabla-posiciones/)?.[1] ?? 0);
+          return Promise.resolve({ ok: true, json: async () => standingsByDivision[id] ?? [] });
+        }
+        return Promise.resolve({ ok: false, status: 404, statusText: 'Not Found' });
       });
+    }
+
+    it('should fetch the divisions list from the external API', async () => {
+      mockDivisions(RAW_DIVISIONS, {});
 
       await fixtureService.getDivisions();
 
       expect(fetch).toHaveBeenCalledWith(`${BASE_URL}/fixture`);
     });
 
-    it('should normalize division fields to id and name', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => RAW_DIVISIONS,
+    it('should keep only divisions where the club appears in standings, sorted by name', async () => {
+      mockDivisions(RAW_DIVISIONS, {
+        206754: [rawStanding('Club Empleados de Comercio')],
+        206752: [rawStanding('Club Empleados de Comercio')],
+        206753: [rawStanding('Otro Club')],
       });
 
       const divisions = await fixtureService.getDivisions();
@@ -343,14 +374,14 @@ describe('FixtureService', () => {
       expect(divisions).toEqual<FixtureDivision[]>([
         { id: 206754, name: 'Caballeros Primera' },
         { id: 206752, name: 'Mixto Sub 14 A' },
-        { id: 206753, name: 'Mixto Sub 16 A' },
       ]);
     });
 
-    it('should return empty array when API returns empty list', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => [],
+    it('should return empty array when the club is in no standings', async () => {
+      mockDivisions(RAW_DIVISIONS, {
+        206754: [rawStanding('Otro Club')],
+        206752: [rawStanding('Otro Club')],
+        206753: [rawStanding('Otro Club')],
       });
 
       const divisions = await fixtureService.getDivisions();
@@ -358,15 +389,27 @@ describe('FixtureService', () => {
       expect(divisions).toEqual([]);
     });
 
-    it('should throw when external API returns non-OK response', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: false,
-        status: 500,
-        statusText: 'Internal Server Error',
-      });
+    it('should return empty array when API returns empty division list', async () => {
+      mockDivisions([], {});
+
+      const divisions = await fixtureService.getDivisions();
+
+      expect(divisions).toEqual([]);
+    });
+
+    it('should throw when the divisions request returns non-OK response', async () => {
+      mockDivisions(RAW_DIVISIONS, {}, { fixtureFail: true });
 
       await expect(fixtureService.getDivisions()).rejects.toThrow(
         'Failed to fetch divisions: 500 Internal Server Error'
+      );
+    });
+
+    it('should propagate errors when a standings request fails', async () => {
+      mockDivisions(RAW_DIVISIONS, {}, { standingsFail: true });
+
+      await expect(fixtureService.getDivisions()).rejects.toThrow(
+        'Failed to fetch standings: 503 Service Unavailable'
       );
     });
 
@@ -643,26 +686,29 @@ describe('FixtureService', () => {
     });
   });
 
-  describe('getEnabledTravelCategories', () => {
+  describe('getNextMatchByCategory', () => {
     const COMERCIO: RawClubWithLogo = { id: 5, razonSocial: 'Club Empleados de Comercio', logo: null };
     const TRELEW: RawClubWithLogo = { id: 12, razonSocial: 'Trelew R.C.', logo: null };
     const OTHER: RawClubWithLogo = { id: 8, razonSocial: 'Otro Club', logo: null };
     const PAST = '2020-01-01T00:00:00Z';
     const FUTURE = '2099-01-01T00:00:00Z';
 
-    const DIVISIONS: RawFixtureDivision[] = [
-      { id: 206752, nombre: 'Mixto Sub 14 A' },
-      { id: 206753, nombre: 'Mixto Sub 16 A' },
-    ];
+    function rawStanding(nombreClub: string): RawStandingsEntry {
+      return {
+        clubId: 1, nombreClub, logoClub: null, posicion: 1, puntos: 0,
+        partidosJugados: 0, partidosGanados: 0, partidosEmpatados: 0, partidosPerdidos: 0,
+        golesFavor: 0, golesContra: 0, diferenciaGoles: 0,
+      };
+    }
 
     function instance(id: number, fecha: string, numero: number): RawInstance {
       return { id, fecha, descripcion: `Fecha ${numero}`, numero };
     }
 
-    function rawMatch(id: number, instanceId: number, homeClubId: number, awayClubId: number, fecha: string): RawMatch {
+    function rawMatch(id: number, instanceId: number, homeClubId: number, awayClubId: number, fecha: string, estado = 'PENDIENTE'): RawMatch {
       return {
         id,
-        estado: 'PENDIENTE',
+        estado,
         fecha,
         resultado: null,
         cancha: { id: 1, nombre: 'Cancha' },
@@ -672,18 +718,18 @@ describe('FixtureService', () => {
       };
     }
 
-    function mockTravelEndpoints(config: {
-      divisions?: RawFixtureDivision[];
+    function mockEndpoints(config: {
+      divisions: RawFixtureDivision[];
+      standings: Record<number, RawStandingsEntry[]>;
       byDivision: Record<number, { matches: RawMatch[]; clubs: RawClubWithLogo[]; instances: RawInstance[] }>;
-      divisionsFail?: boolean;
     }): void {
-      const divisions = config.divisions ?? DIVISIONS;
       mockFetch.mockImplementation((url: string) => {
         if (url.endsWith('/fixture')) {
-          if (config.divisionsFail) {
-            return Promise.resolve({ ok: false, status: 500, statusText: 'Internal Server Error' });
-          }
-          return Promise.resolve({ ok: true, json: async () => divisions });
+          return Promise.resolve({ ok: true, json: async () => config.divisions });
+        }
+        if (url.endsWith('/tabla-posiciones')) {
+          const id = Number(url.match(/\/fixture\/(\d+)\/tabla-posiciones/)?.[1] ?? 0);
+          return Promise.resolve({ ok: true, json: async () => config.standings[id] ?? [] });
         }
         const id = Number(url.match(/\/fixture\/(\d+)\//)?.[1] ?? 0);
         const data = config.byDivision[id];
@@ -696,43 +742,38 @@ describe('FixtureService', () => {
     }
 
     beforeEach(() => {
-      mockedPlayerService.getCategoryByName.mockImplementation(async (name: string) => {
-        const map: Record<string, { id: string; name: string }> = {
-          'Mixto Sub 14 A': { id: 'cat-1', name: 'Mixto Sub 14 A' },
-          'Mixto Sub 16 A': { id: 'cat-2', name: 'Mixto Sub 16 A' },
-        };
-        return map[name] ?? null;
-      });
+      mockedPlayerService.getCategoryById.mockResolvedValue({ id: 'cat-1', name: 'Mixto Sub 14 A' });
     });
 
     afterEach(() => {
       delete process.env.CLUB_NAME;
     });
 
-    it('should include only divisions whose next match is away for the default club', async () => {
-      mockTravelEndpoints({
+    it('should return the next upcoming pending match for the club (away)', async () => {
+      mockEndpoints({
+        divisions: [{ id: 206752, nombre: 'Mixto Sub 14 A' }],
+        standings: { 206752: [rawStanding('Club Empleados de Comercio')] },
         byDivision: {
           206752: {
             clubs: [COMERCIO, TRELEW],
             instances: [instance(301, PAST, 1), instance(300, FUTURE, 3)],
             matches: [rawMatch(1, 300, TRELEW.id, COMERCIO.id, FUTURE)],
           },
-          206753: {
-            clubs: [COMERCIO, OTHER],
-            instances: [instance(400, FUTURE, 2)],
-            matches: [rawMatch(2, 400, COMERCIO.id, OTHER.id, FUTURE)],
-          },
         },
       });
 
-      const result = await fixtureService.getEnabledTravelCategories();
+      const result = await fixtureService.getNextMatchByCategory('cat-1');
 
-      expect(result).toEqual([{ id: 'cat-1', name: 'Mixto Sub 14 A' }]);
+      expect(result).not.toBeNull();
+      expect(result?.instance).toBe(300);
+      expect(result?.status).toBe('pending');
+      expect(result?.awayTeam.clubId).toBe(COMERCIO.id);
     });
 
-    it('should exclude a division whose next match is at home', async () => {
-      mockTravelEndpoints({
+    it('should return the next match when the club plays at home', async () => {
+      mockEndpoints({
         divisions: [{ id: 206752, nombre: 'Mixto Sub 14 A' }],
+        standings: { 206752: [rawStanding('Club Empleados de Comercio')] },
         byDivision: {
           206752: {
             clubs: [COMERCIO, OTHER],
@@ -742,81 +783,60 @@ describe('FixtureService', () => {
         },
       });
 
-      const result = await fixtureService.getEnabledTravelCategories();
+      const result = await fixtureService.getNextMatchByCategory('cat-1');
 
-      expect(result).toEqual([]);
+      expect(result?.homeTeam.clubId).toBe(COMERCIO.id);
     });
 
-    it('should return an empty array when the club is not found in any division', async () => {
-      mockTravelEndpoints({
-        byDivision: {
-          206752: { clubs: [TRELEW], instances: [instance(300, FUTURE, 1)], matches: [rawMatch(1, 300, TRELEW.id, OTHER.id, FUTURE)] },
-          206753: { clubs: [OTHER], instances: [instance(400, FUTURE, 1)], matches: [] },
-        },
-      });
-
-      const result = await fixtureService.getEnabledTravelCategories();
-
-      expect(result).toEqual([]);
-      expect(mockedPlayerService.getCategoryByName).not.toHaveBeenCalled();
-    });
-
-    it('should return an empty array when there are no upcoming instances', async () => {
-      mockTravelEndpoints({
-        byDivision: {
-          206752: { clubs: [COMERCIO], instances: [instance(300, PAST, 1)], matches: [rawMatch(1, 300, TRELEW.id, COMERCIO.id, PAST)] },
-          206753: { clubs: [COMERCIO], instances: [], matches: [] },
-        },
-      });
-
-      const result = await fixtureService.getEnabledTravelCategories();
-
-      expect(result).toEqual([]);
-    });
-
-    it('should skip a division when no matching category exists', async () => {
-      mockedPlayerService.getCategoryByName.mockResolvedValue(null);
-      mockTravelEndpoints({
+    it('should return null when no remote division matches the category name', async () => {
+      mockedPlayerService.getCategoryById.mockResolvedValue({ id: 'cat-9', name: 'Nonexistent Division' });
+      mockEndpoints({
         divisions: [{ id: 206752, nombre: 'Mixto Sub 14 A' }],
+        standings: { 206752: [rawStanding('Club Empleados de Comercio')] },
+        byDivision: {
+          206752: { clubs: [COMERCIO], instances: [instance(300, FUTURE, 1)], matches: [] },
+        },
+      });
+
+      const result = await fixtureService.getNextMatchByCategory('cat-9');
+
+      expect(result).toBeNull();
+    });
+
+    it('should return null when the club has no team in the division', async () => {
+      mockEndpoints({
+        divisions: [{ id: 206752, nombre: 'Mixto Sub 14 A' }],
+        standings: { 206752: [rawStanding('Club Empleados de Comercio')] },
         byDivision: {
           206752: {
-            clubs: [COMERCIO, TRELEW],
+            clubs: [OTHER, TRELEW],
             instances: [instance(300, FUTURE, 1)],
-            matches: [rawMatch(1, 300, TRELEW.id, COMERCIO.id, FUTURE)],
+            matches: [rawMatch(1, 300, OTHER.id, TRELEW.id, FUTURE)],
           },
         },
       });
 
-      const result = await fixtureService.getEnabledTravelCategories();
+      const result = await fixtureService.getNextMatchByCategory('cat-1');
 
-      expect(result).toEqual([]);
-      expect(mockedPlayerService.getCategoryByName).toHaveBeenCalledWith('Mixto Sub 14 A');
+      expect(result).toBeNull();
     });
 
-    it('should honor the CLUB_NAME environment override when resolving the club', async () => {
-      process.env.CLUB_NAME = 'Trelew';
-      mockTravelEndpoints({
+    it('should return null when there is no upcoming pending match', async () => {
+      mockEndpoints({
         divisions: [{ id: 206752, nombre: 'Mixto Sub 14 A' }],
+        standings: { 206752: [rawStanding('Club Empleados de Comercio')] },
         byDivision: {
           206752: {
             clubs: [COMERCIO, TRELEW],
-            instances: [instance(300, FUTURE, 1)],
-            matches: [rawMatch(1, 300, COMERCIO.id, TRELEW.id, FUTURE)],
+            instances: [instance(300, PAST, 1)],
+            matches: [rawMatch(1, 300, TRELEW.id, COMERCIO.id, PAST)],
           },
         },
       });
 
-      const result = await fixtureService.getEnabledTravelCategories();
+      const result = await fixtureService.getNextMatchByCategory('cat-1');
 
-      expect(result).toEqual([{ id: 'cat-1', name: 'Mixto Sub 14 A' }]);
-    });
-
-    it('should propagate errors when the divisions request fails', async () => {
-      mockTravelEndpoints({ divisionsFail: true, byDivision: {} });
-
-      await expect(fixtureService.getEnabledTravelCategories()).rejects.toThrow(
-        'Failed to fetch divisions: 500 Internal Server Error'
-      );
+      expect(result).toBeNull();
     });
   });
 });

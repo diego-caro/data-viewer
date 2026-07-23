@@ -4,7 +4,7 @@ import { ActivatedRoute } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { forkJoin, of } from 'rxjs';
-import { catchError, switchMap } from 'rxjs/operators';
+import { catchError } from 'rxjs/operators';
 import { FeeService } from '../../services/payment.service';
 import { AuthService } from '../../services/auth.service';
 import { FixtureService } from '../../services/fixture.service';
@@ -110,7 +110,11 @@ export class PlayerFeesComponent implements OnInit {
     this.isCaptain = user?.role === 'captain';
 
     const fees$ = this.feeService.getCurrentFees();
-    const match$ = this.fixtureService.getNextMatchByCategory(user?.categoryId as string);
+    // The next-match lookup only drives an informational countdown. A fixture-API
+    // outage must not take down the payments page, so it degrades to null.
+    const match$ = user?.categoryId
+      ? this.fixtureService.getNextMatchByCategory(user.categoryId).pipe(catchError(() => of<FixtureMatch | null>(null)))
+      : of<FixtureMatch | null>(null);
 
     forkJoin([fees$, match$])
       .pipe(takeUntilDestroyed(this.destroyRef))

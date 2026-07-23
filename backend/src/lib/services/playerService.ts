@@ -132,6 +132,8 @@ async function changeCaptain(
 }
 
 async function getCategoryByName(categoryName: string): Promise<Category | null> {
+  // A remote division name may match several local categories. Prefer the
+  // "Caballeros" (men's first) category, then the most specific (longest) name.
   return queryOne<Category>(
     `SELECT id, name FROM categories WHERE $1 LIKE '%' || name || '%' ORDER BY (name = 'Caballeros') DESC, length(name) DESC LIMIT 1`,
     [`${categoryName}`],
@@ -139,19 +141,31 @@ async function getCategoryByName(categoryName: string): Promise<Category | null>
 }
 
 async function getCategoriesWithPlayers(): Promise<CategoryWithPlayers[]> {
-  const result = await query<CategoryWithPlayers>(`
-  SELECT
-    c.*,
-    COALESCE(
-      json_agg(u.* ORDER BY u.first_name, u.last_name) FILTER (WHERE u.id IS NOT NULL),
-      '[]'
-    ) AS players
-  FROM categories c
-  LEFT JOIN users u ON u.category_id = c.id
-  GROUP BY c.id
-`);
-
-  return result;
+  // Build player objects with explicit columns only — never `u.*`, which would
+  // leak sensitive fields such as password_hash. Shape mirrors rowToPlayer.
+  return query<CategoryWithPlayers>(`
+    SELECT
+      c.id,
+      c.name,
+      COALESCE(
+        json_agg(
+          json_build_object(
+            'id', u.id,
+            'number', u.player_number,
+            'firstName', u.first_name,
+            'lastName', u.last_name,
+            'status', 'active',
+            'categoryId', u.category_id,
+            'role', u.role
+          ) ORDER BY u.first_name, u.last_name
+        ) FILTER (WHERE u.id IS NOT NULL),
+        '[]'
+      ) AS players
+    FROM categories c
+    LEFT JOIN users u ON u.category_id = c.id AND u.role IN ('player', 'captain')
+    GROUP BY c.id, c.name
+    ORDER BY c.id
+  `);
 }
 
 async function getEnabledTravelCategories(): Promise<Category[]> {

@@ -10,7 +10,6 @@ import { PlayerService } from '../../../services/player.service';
 import { CategoryFee, PaymentType } from '../../../models/payment.model';
 import { Category } from '../../../models/player.model';
 import { ModalComponent } from '../../../shared/components/modal/modal.component';
-import { FixtureService } from '../../../services/fixture.service';
 
 @Component({
   selector: 'app-admin-fees',
@@ -21,7 +20,6 @@ import { FixtureService } from '../../../services/fixture.service';
 export class AdminFeesComponent implements OnInit {
   private readonly feeService = inject(FeeService);
   private readonly playerService = inject(PlayerService);
-  private readonly fixtureService = inject(FixtureService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
 

@@ -3,39 +3,10 @@ import { RouterModule } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { of, throwError, Subject } from 'rxjs';
 import { DashboardComponent } from './dashboard.component';
-import { PlayerService } from '../../services/player.service';
 import { AuthService } from '../../services/auth.service';
 import { FeeService } from '../../services/payment.service';
 import { provideTranslateTesting, setupTestTranslations } from '../../testing/translate-testing';
-import { Category, Player } from '../../models/player.model';
 import { CategoryFee, PlayerFee } from '../../models/payment.model';
-
-const mockCategories: Category[] = [
-  { id: 'cat-1', name: 'Sub 14' },
-  { id: 'cat-2', name: 'Sub 16' },
-  { id: 'cat-3', name: 'Sub 19' },
-  { id: 'cat-4', name: 'Primera' },
-  { id: 'cat-5', name: 'Intermedia' },
-  { id: 'cat-6', name: 'Caballeros' },
-];
-
-const mockPlayersCat1: Player[] = [
-  { id: 'p-01', number: 1, firstName: 'Mateo', lastName: 'Alvarez', status: 'active', categoryId: 'cat-1' },
-  { id: 'p-02', number: 2, firstName: 'Valentina', lastName: 'Bravo', status: 'active', categoryId: 'cat-1' },
-  { id: 'p-03', number: 3, firstName: 'Lucas', lastName: 'Castro', status: 'inactive', categoryId: 'cat-1' },
-];
-
-const mockPlayersCat2: Player[] = [
-  { id: 'p-09', number: 1, firstName: 'Tomas', lastName: 'Ibanez', status: 'active', categoryId: 'cat-2' },
-  { id: 'p-10', number: 2, firstName: 'Martina', lastName: 'Jimenez', status: 'inactive', categoryId: 'cat-2' },
-];
-
-const mockPlayersCat3: Player[] = [];
-const mockPlayersCat4: Player[] = [
-  { id: 'p-11', number: 1, firstName: 'Joaquin', lastName: 'Klein', status: 'active', categoryId: 'cat-4' },
-];
-const mockPlayersCat5: Player[] = [];
-const mockPlayersCat6: Player[] = [];
 
 const mockMatchFees: CategoryFee[] = [
   {
@@ -114,28 +85,9 @@ const mockTravelPending: CategoryFee = {
 describe('DashboardComponent', () => {
   let component: DashboardComponent;
   let fixture: ComponentFixture<DashboardComponent>;
-  let playerServiceMock: jest.Mocked<PlayerService>;
   let feeServiceMock: jest.Mocked<Partial<FeeService>>;
 
   function createTestBed(userRole = 'admin') {
-    playerServiceMock = {
-      getCategories: jest.fn().mockReturnValue(of(mockCategories)),
-      getPlayersByCategory: jest.fn().mockImplementation((categoryId: string) => {
-        const playersMap: Record<string, Player[]> = {
-          'cat-1': mockPlayersCat1,
-          'cat-2': mockPlayersCat2,
-          'cat-3': mockPlayersCat3,
-          'cat-4': mockPlayersCat4,
-          'cat-5': mockPlayersCat5,
-          'cat-6': mockPlayersCat6,
-        };
-        return of({
-          data: playersMap[categoryId] ?? [],
-          category: mockCategories.find((c) => c.id === categoryId) ?? null,
-        });
-      }),
-    } as unknown as jest.Mocked<PlayerService>;
-
     feeServiceMock = {
       getCurrentFees: jest.fn().mockReturnValue(of(mockAllFees)),
     };
@@ -150,7 +102,6 @@ describe('DashboardComponent', () => {
     return TestBed.configureTestingModule({
       imports: [DashboardComponent, RouterModule.forRoot([])],
       providers: [
-        { provide: PlayerService, useValue: playerServiceMock },
         { provide: AuthService, useValue: authServiceMock },
         { provide: FeeService, useValue: feeServiceMock },
         ...provideTranslateTesting(),
@@ -182,74 +133,30 @@ describe('DashboardComponent', () => {
       expect(component.loading).toBe(false);
     });
 
-    it('should render a loading indicator in the template', () => {
-      const categoriesSubject = new Subject<Category[]>();
-      playerServiceMock.getCategories.mockReturnValue(categoriesSubject.asObservable());
+    it('should render a loading indicator until fees resolve', () => {
+      const feesSubject = new Subject<CategoryFee[]>();
+      feeServiceMock.getCurrentFees!.mockReturnValue(feesSubject.asObservable());
+      fixture = TestBed.createComponent(DashboardComponent);
+      component = fixture.componentInstance;
       fixture.detectChanges();
 
       const compiled = fixture.nativeElement as HTMLElement;
-      const loadingEl = compiled.querySelector('[data-testid="loading-state"]');
-      expect(loadingEl).toBeTruthy();
+      expect(compiled.querySelector('[data-testid="loading-state"]')).toBeTruthy();
 
-      categoriesSubject.next(mockCategories);
-      categoriesSubject.complete();
-    });
-
-    it('should hide loading indicator after data loads', () => {
+      feesSubject.next(mockAllFees);
+      feesSubject.complete();
       fixture.detectChanges();
-      const compiled = fixture.nativeElement as HTMLElement;
-      const loadingEl = compiled.querySelector('[data-testid="loading-state"]');
-      expect(loadingEl).toBeNull();
+      expect(compiled.querySelector('[data-testid="loading-state"]')).toBeNull();
     });
   });
 
   describe('data loaded', () => {
-    it('should fetch categories on init', () => {
+    it('should fetch fees on init', () => {
       fixture.detectChanges();
-      expect(playerServiceMock.getCategories).toHaveBeenCalled();
+      expect(feeServiceMock.getCurrentFees).toHaveBeenCalled();
     });
 
-    it('should fetch players for each category', () => {
-      fixture.detectChanges();
-      expect(playerServiceMock.getPlayersByCategory).toHaveBeenCalledWith('cat-1');
-      expect(playerServiceMock.getPlayersByCategory).toHaveBeenCalledWith('cat-2');
-      expect(playerServiceMock.getPlayersByCategory).toHaveBeenCalledWith('cat-3');
-      expect(playerServiceMock.getPlayersByCategory).toHaveBeenCalledWith('cat-4');
-      expect(playerServiceMock.getPlayersByCategory).toHaveBeenCalledWith('cat-5');
-      expect(playerServiceMock.getPlayersByCategory).toHaveBeenCalledWith('cat-6');
-    });
-
-    it('should create chart data for each category', () => {
-      fixture.detectChanges();
-      expect(component.categoryCharts.length).toBe(6);
-    });
-
-    it('should compute correct active/inactive counts for cat-1', () => {
-      fixture.detectChanges();
-      const chart = component.categoryCharts.find((c) => c.categoryName === 'Sub 14');
-      expect(chart).toBeTruthy();
-      expect(chart!.activeCount).toBe(2);
-      expect(chart!.inactiveCount).toBe(1);
-    });
-
-    it('should compute correct active/inactive counts for cat-2', () => {
-      fixture.detectChanges();
-      const chart = component.categoryCharts.find((c) => c.categoryName === 'Sub 16');
-      expect(chart).toBeTruthy();
-      expect(chart!.activeCount).toBe(1);
-      expect(chart!.inactiveCount).toBe(1);
-    });
-
-    it('should mark category with no players as empty', () => {
-      fixture.detectChanges();
-      const chart = component.categoryCharts.find((c) => c.categoryName === 'Sub 19');
-      expect(chart).toBeTruthy();
-      expect(chart!.isEmpty).toBe(true);
-      expect(chart!.activeCount).toBe(0);
-      expect(chart!.inactiveCount).toBe(0);
-    });
-
-    it('should not render category chart cards (hidden by SCRUM-44)', () => {
+    it('should not render legacy category (player-count) chart cards', () => {
       fixture.detectChanges();
       const compiled = fixture.nativeElement as HTMLElement;
       expect(compiled.querySelectorAll('[data-testid="chart-card"]').length).toBe(0);
@@ -259,70 +166,36 @@ describe('DashboardComponent', () => {
   });
 
   describe('error state', () => {
-    it('should show error when categories fail to load', () => {
-      playerServiceMock.getCategories.mockReturnValue(
-        throwError(() => new Error('Network error'))
-      );
+    it('should show error when fees fail to load for admin', () => {
+      feeServiceMock.getCurrentFees!.mockReturnValue(throwError(() => new Error('Network error')));
+      fixture = TestBed.createComponent(DashboardComponent);
+      component = fixture.componentInstance;
       fixture.detectChanges();
 
       expect(component.error).toBeTruthy();
       const compiled = fixture.nativeElement as HTMLElement;
-      const errorEl = compiled.querySelector('[data-testid="error-state"]');
-      expect(errorEl).toBeTruthy();
-    });
-
-    it('should show error when fetching players fails', () => {
-      playerServiceMock.getPlayersByCategory.mockReturnValue(
-        throwError(() => new Error('Failed to fetch'))
-      );
-      fixture.detectChanges();
-
-      expect(component.error).toBeTruthy();
+      expect(compiled.querySelector('[data-testid="error-state"]')).toBeTruthy();
     });
 
     it('should not show charts when error occurs', () => {
-      playerServiceMock.getCategories.mockReturnValue(
-        throwError(() => new Error('Network error'))
-      );
+      feeServiceMock.getCurrentFees!.mockReturnValue(throwError(() => new Error('Network error')));
+      fixture = TestBed.createComponent(DashboardComponent);
+      component = fixture.componentInstance;
       fixture.detectChanges();
 
       const compiled = fixture.nativeElement as HTMLElement;
-      const cards = compiled.querySelectorAll('[data-testid="chart-card"]');
-      expect(cards.length).toBe(0);
+      expect(compiled.querySelectorAll('[data-testid="fee-chart-card"]').length).toBe(0);
     });
 
     it('should display user-friendly error message', () => {
-      playerServiceMock.getCategories.mockReturnValue(
-        throwError(() => new Error('Network error'))
-      );
+      feeServiceMock.getCurrentFees!.mockReturnValue(throwError(() => new Error('Network error')));
+      fixture = TestBed.createComponent(DashboardComponent);
+      component = fixture.componentInstance;
       fixture.detectChanges();
 
       const compiled = fixture.nativeElement as HTMLElement;
       const errorEl = compiled.querySelector('[data-testid="error-state"]');
       expect(errorEl?.textContent).toContain('Unable to load dashboard data');
-    });
-  });
-
-  describe('edge cases', () => {
-    it('should use "Unknown" when category is null in response', () => {
-      playerServiceMock.getPlayersByCategory.mockReturnValue(
-        of({ data: mockPlayersCat1, category: null })
-      );
-      fixture.detectChanges();
-
-      const chart = component.categoryCharts.find((c) => c.categoryName === 'Unknown');
-      expect(chart).toBeTruthy();
-      expect(chart!.activeCount).toBe(2);
-    });
-  });
-
-  describe('empty categories', () => {
-    it('should handle when no categories exist', () => {
-      playerServiceMock.getCategories.mockReturnValue(of([]));
-      fixture.detectChanges();
-
-      expect(component.loading).toBe(false);
-      expect(component.categoryCharts.length).toBe(0);
     });
   });
 
@@ -370,6 +243,8 @@ describe('DashboardComponent', () => {
 
     it('should handle empty fees gracefully', () => {
       feeServiceMock.getCurrentFees!.mockReturnValue(of([]));
+      fixture = TestBed.createComponent(DashboardComponent);
+      component = fixture.componentInstance;
       fixture.detectChanges();
       expect(component.feeCharts.length).toBe(0);
     });
@@ -422,7 +297,6 @@ describe('DashboardComponent', () => {
     });
 
     it('should show empty state when tab has no configured fees', () => {
-      fixture.detectChanges();
       feeServiceMock.getCurrentFees!.mockReturnValue(of(mockMatchFees));
       fixture = TestBed.createComponent(DashboardComponent);
       component = fixture.componentInstance;

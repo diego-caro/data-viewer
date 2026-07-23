@@ -3,7 +3,6 @@ import { TranslateService } from '@ngx-translate/core';
 import { AdminFeesComponent } from './payments.component';
 import { FeeService } from '../../../services/payment.service';
 import { PlayerService } from '../../../services/player.service';
-import { FixtureService } from '../../../services/fixture.service';
 import { provideTranslateTesting, setupTestTranslations } from '../../../testing/translate-testing';
 import { of, throwError } from 'rxjs';
 import { CategoryFee } from '../../../models/payment.model';
@@ -62,7 +61,6 @@ describe('AdminFeesComponent', () => {
   let fixture: ComponentFixture<AdminFeesComponent>;
   let feeService: jest.Mocked<FeeService>;
   let playerService: jest.Mocked<PlayerService>;
-  let fixtureService: jest.Mocked<Partial<FixtureService>>;
 
   beforeEach(async () => {
     const feeServiceMock = {
@@ -75,9 +73,6 @@ describe('AdminFeesComponent', () => {
     const playerServiceMock = {
       getCategories: jest.fn().mockReturnValue(of(mockCategories)),
       getPlayersByCategory: jest.fn(),
-    };
-
-    const fixtureServiceMock = {
       getEnabledTravelCategories: jest.fn().mockReturnValue(of(MOCK_ENABLED_TRAVEL)),
     };
 
@@ -86,7 +81,6 @@ describe('AdminFeesComponent', () => {
       providers: [
         { provide: FeeService, useValue: feeServiceMock },
         { provide: PlayerService, useValue: playerServiceMock },
-        { provide: FixtureService, useValue: fixtureServiceMock },
         ...provideTranslateTesting(),
       ],
     }).compileComponents();
@@ -96,7 +90,6 @@ describe('AdminFeesComponent', () => {
     component = fixture.componentInstance;
     feeService = TestBed.inject(FeeService) as jest.Mocked<FeeService>;
     playerService = TestBed.inject(PlayerService) as jest.Mocked<PlayerService>;
-    fixtureService = TestBed.inject(FixtureService) as jest.Mocked<Partial<FixtureService>>;
     fixture.detectChanges();
   });
 
@@ -107,7 +100,7 @@ describe('AdminFeesComponent', () => {
   it('should load fees, categories, and enabled travel categories on init', () => {
     expect(feeService.getCurrentFees).toHaveBeenCalled();
     expect(playerService.getCategories).toHaveBeenCalled();
-    expect(fixtureService.getEnabledTravelCategories).toHaveBeenCalled();
+    expect(playerService.getEnabledTravelCategories).toHaveBeenCalled();
     expect(component.fees.length).toBe(3);
     expect(component.categories).toEqual(mockCategories);
     expect(component.enabledTravelCategories).toEqual(MOCK_ENABLED_TRAVEL);
@@ -403,9 +396,9 @@ describe('AdminFeesComponent', () => {
     });
   });
 
-  describe('fixture service error handling', () => {
+  describe('enabled travel categories error handling', () => {
     it('should degrade gracefully when the enabled travel categories request fails', () => {
-      (fixtureService.getEnabledTravelCategories as jest.Mock).mockReturnValue(throwError(() => new Error('API down')));
+      (playerService.getEnabledTravelCategories as jest.Mock).mockReturnValue(throwError(() => new Error('API down')));
 
       const newFixture = TestBed.createComponent(AdminFeesComponent);
       newFixture.detectChanges();
