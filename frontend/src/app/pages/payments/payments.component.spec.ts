@@ -8,7 +8,7 @@ import { AuthService } from '../../services/auth.service';
 import { FixtureService } from '../../services/fixture.service';
 import { provideTranslateTesting, setupTestTranslations } from '../../testing/translate-testing';
 import { CategoryFee } from '../../models/payment.model';
-import { FixtureMatch, FixtureDivision } from '../../models/fixture.model';
+import { FixtureMatch } from '../../models/fixture.model';
 
 const mockFeeWithPending: CategoryFee = {
   id: 'fee-1', categoryId: 'cat-1', categoryName: 'Sub 14',
@@ -56,21 +56,16 @@ describe('PlayerFeesComponent', () => {
   let authServiceMock: Partial<AuthService>;
   let fixtureServiceMock: jest.Mocked<Partial<FixtureService>>;
 
-  const MOCK_DIVISIONS: FixtureDivision[] = [
-    { id: 206752, name: 'Mixto Sub 14 A' },
-    { id: 206754, name: 'Caballeros Primera' },
-  ];
-
   function setupMocks(overrides?: {
     fees?: CategoryFee[];
     user?: { id: string; role: string; categoryId: string | null };
     matches?: FixtureMatch[];
-    divisions?: FixtureDivision[];
   }) {
     const fees = overrides?.fees ?? [mockFeeWithPending];
     const user = overrides?.user ?? { id: 'player-1', role: 'player', categoryId: 'cat-1' };
+    // The backend resolves a single "next match"; the mock returns the first
+    // provided match (closest upcoming) or null when there is none.
     const matches = overrides?.matches ?? [];
-    const divisions = overrides?.divisions ?? MOCK_DIVISIONS;
 
     feeServiceMock = {
       getCurrentFees: jest.fn().mockReturnValue(of(fees)),
@@ -92,8 +87,7 @@ describe('PlayerFeesComponent', () => {
     };
 
     fixtureServiceMock = {
-      getDivisions: jest.fn().mockReturnValue(of(divisions)),
-      getMatches: jest.fn().mockReturnValue(of(matches)),
+      getNextMatchByCategory: jest.fn().mockReturnValue(of(matches[0] ?? null)),
     };
   }
 
@@ -462,34 +456,26 @@ describe('PlayerFeesComponent', () => {
     });
   });
 
-  describe('fixture division loading', () => {
-    it('should call getDivisions to resolve fixtureId for matches', async () => {
+  describe('next match loading', () => {
+    it('should call getNextMatchByCategory with the user category id', async () => {
       setupMocks({ matches: [] });
       await createComponent();
       fixture.detectChanges();
 
-      expect(fixtureServiceMock.getDivisions).toHaveBeenCalledTimes(1);
+      expect(fixtureServiceMock.getNextMatchByCategory).toHaveBeenCalledWith('cat-1');
     });
 
-    it('should call getMatches with the first division ID', async () => {
-      setupMocks({ matches: [] });
+    it('should not call getNextMatchByCategory when the user has no category', async () => {
+      setupMocks({ matches: [], user: { id: 'player-1', role: 'player', categoryId: null } });
       await createComponent();
       fixture.detectChanges();
 
-      expect(fixtureServiceMock.getMatches).toHaveBeenCalledWith(206752);
+      expect(fixtureServiceMock.getNextMatchByCategory).not.toHaveBeenCalled();
     });
 
-    it('should not call getMatches when no divisions available', async () => {
-      setupMocks({ divisions: [], matches: [] });
-      await createComponent();
-      fixture.detectChanges();
-
-      expect(fixtureServiceMock.getMatches).not.toHaveBeenCalled();
-    });
-
-    it('should degrade gracefully when getDivisions fails', async () => {
+    it('should degrade gracefully when getNextMatchByCategory fails', async () => {
       setupMocks();
-      fixtureServiceMock.getDivisions!.mockReturnValue(throwError(() => new Error('API down')));
+      fixtureServiceMock.getNextMatchByCategory!.mockReturnValue(throwError(() => new Error('API down')));
       await createComponent();
       fixture.detectChanges();
 
@@ -627,7 +613,7 @@ describe('PlayerFeesComponent', () => {
         fees: [mockFeeWithPending],
         user: { id: 'player-1', role: 'player', categoryId: 'cat-1' },
       });
-      fixtureServiceMock.getMatches!.mockReturnValue(throwError(() => new Error('Fixture API down')));
+      fixtureServiceMock.getNextMatchByCategory!.mockReturnValue(throwError(() => new Error('Fixture API down')));
       await createComponent();
       fixture.detectChanges();
 

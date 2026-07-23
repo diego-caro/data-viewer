@@ -3,11 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { forkJoin, of } from 'rxjs';
-import { catchError, map } from 'rxjs/operators';
 import { FixtureService } from '../../services/fixture.service';
 import { FixtureRound, FixtureDivision, StandingsEntry } from '../../models/fixture.model';
-import { environment } from '../../../environments/environment';
 
 type ActiveTab = 'fixture' | 'standings';
 
@@ -45,7 +42,13 @@ export class TournamentComponent implements OnInit {
             this.loadingDivisions = false;
             return;
           }
-          this.loadCategories(divisions);
+
+          this.divisions = divisions;
+          this.selectedDivisionId.set(divisions[0].id);
+          this.loadFixtureData(divisions[0].id);
+          this.loadStandings(divisions[0].id);
+
+          this.loadingDivisions = false;
         },
         error: () => {
           this.error = this.translate.instant('FIXTURE.ERROR_DIVISIONS');
@@ -83,8 +86,8 @@ export class TournamentComponent implements OnInit {
     this.loadingContent = true;
     this.error = null;
 
-    
-      this.fixtureService.getFixtures(fixtureId)
+    this.fixtureService
+      .getFixtures(fixtureId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (matches) => {
@@ -113,37 +116,6 @@ export class TournamentComponent implements OnInit {
         error: () => {
           this.standingsError = this.translate.instant('FIXTURE.ERROR_STANDINGS');
           this.loadingStandings = false;
-        },
-      });
-  }
-
-  private loadCategories(divisions: FixtureDivision[]): void {
-    const standingsRequests = divisions.map((division) =>
-      this.fixtureService.getStandings(division.id).pipe(
-        map((standings) => ({ division, standings })),
-        catchError(() => of({ division, standings: [] as StandingsEntry[] })),
-      ),
-    );
-
-    forkJoin(standingsRequests)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (results) => {
-          this.divisions = results
-            .filter(({ standings }) => standings.some((entry) => entry.clubName.includes(environment.clubName)))
-            .map(({ division }) => division);
-
-          this.loadingDivisions = false;
-
-          if (this.divisions.length > 0) {
-            this.selectedDivisionId.set(this.divisions[0].id);
-            this.loadFixtureData(this.divisions[0].id);
-            this.loadStandings(this.divisions[0].id);
-          }
-        },
-        error: () => {
-          this.error = this.translate.instant('FIXTURE.ERROR_DIVISIONS');
-          this.loadingDivisions = false;
         },
       });
   }

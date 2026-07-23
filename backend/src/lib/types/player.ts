@@ -21,5 +21,9 @@ export interface PlayersResponse {
 }
 
 export interface CategoriesResponse {
-  data: Category[];
+  data: Category[] | CategoryWithPlayers[];
+}
+
+export interface CategoryWithPlayers extends Category {
+  players: Player[];
 }

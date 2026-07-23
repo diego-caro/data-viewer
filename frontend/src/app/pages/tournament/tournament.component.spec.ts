@@ -159,25 +159,16 @@ describe('TournamentComponent', () => {
       expect(fixtureServiceMock.getStandings).toHaveBeenCalledWith(206754);
     });
 
-    it('should filter divisions to only those where the club plays', () => {
-      const standingsWithoutClub: StandingsEntry[] = [
-        { position: 1, clubId: 99, clubName: 'Other Club', clubLogo: null, points: 3, played: 1, won: 1, drawn: 0, lost: 0, goalsFor: 2, goalsAgainst: 0, goalDifference: 2 },
-      ];
-      fixtureServiceMock.getStandings.mockImplementation((id: number) =>
-        id === 206752 ? of(MOCK_STANDINGS) : of(standingsWithoutClub)
-      );
+    it('should use the divisions returned by the service (backend pre-filters by club)', () => {
       fixture.detectChanges();
-      expect(component.divisions).toHaveLength(1);
-      expect(component.divisions[0].id).toBe(206752);
+      expect(component.divisions).toEqual(MOCK_DIVISIONS);
     });
 
-    it('should handle individual standings request failure gracefully', () => {
-      fixtureServiceMock.getStandings.mockImplementation((id: number) =>
-        id === 206752 ? of(MOCK_STANDINGS) : throwError(() => new Error('fail'))
-      );
+    it('should not fetch standings for every division just to filter them', () => {
       fixture.detectChanges();
-      expect(component.divisions).toHaveLength(1);
-      expect(component.divisions[0].id).toBe(206752);
+      // Standings are loaded only for the selected division, not for all of them.
+      expect(fixtureServiceMock.getStandings).toHaveBeenCalledTimes(1);
+      expect(fixtureServiceMock.getStandings).toHaveBeenCalledWith(206752);
     });
 
     it('should show error when divisions fail to load', () => {

@@ -10,7 +10,6 @@ import { PlayerService } from '../../../services/player.service';
 import { CategoryFee, PaymentType } from '../../../models/payment.model';
 import { Category } from '../../../models/player.model';
 import { ModalComponent } from '../../../shared/components/modal/modal.component';
-import { FixtureService } from '../../../services/fixture.service';
 
 @Component({
   selector: 'app-admin-fees',
@@ -21,7 +20,6 @@ import { FixtureService } from '../../../services/fixture.service';
 export class AdminFeesComponent implements OnInit {
   private readonly feeService = inject(FeeService);
   private readonly playerService = inject(PlayerService);
-  private readonly fixtureService = inject(FixtureService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -152,7 +150,7 @@ export class AdminFeesComponent implements OnInit {
     if (this.activeTab !== 'travel') {
       return false;
     }
-    
+
     return !this.enabledTravelCategories.some((c) => c.id === categoryId);
   }
 
@@ -160,11 +158,10 @@ export class AdminFeesComponent implements OnInit {
     forkJoin({
       fees: this.feeService.getCurrentFees(),
       categories: this.playerService.getCategories(),
+
       // The enabled-travel list only disables some buttons; a fixture-API outage
       // must not take down the whole payments page, so it degrades to an empty list.
-      enabledTravelCategories: this.fixtureService
-        .getEnabledTravelCategories()
-        .pipe(catchError(() => of([] as Category[]))),
+      enabledTravelCategories: this.playerService.getEnabledTravelCategories().pipe(catchError(() => of([] as Category[]))),
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({

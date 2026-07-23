@@ -28,6 +28,10 @@ export interface FixtureClub {
   logo: string | null;
 }
 
+export interface FixtureMatchResponse {
+  data: FixtureMatch;
+}
+
 export interface FixtureMatchesResponse {
   data: FixtureMatch[];
 }

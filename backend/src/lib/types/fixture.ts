@@ -168,3 +168,7 @@ export interface FixtureInstancesResponse {
 export interface FixtureResponse {
   data: FixtureRound[];
 }
+
+export interface FixtureMatchResponse {
+  data: FixtureMatch | null;
+}

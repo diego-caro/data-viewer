@@ -21,9 +21,6 @@ export async function GET(request: NextRequest): Promise<NextResponse<FixtureMat
     const matches = await fixtureService.getMatches(fixtureId);
     return NextResponse.json({ data: matches });
   } catch {
-    return NextResponse.json(
-      { error: 'Failed to fetch fixture matches' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Failed to fetch fixture matches' }, { status: 500 });
   }
 }

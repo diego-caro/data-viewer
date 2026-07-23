@@ -4,7 +4,7 @@ import { ActivatedRoute } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { forkJoin, of } from 'rxjs';
-import { catchError, switchMap } from 'rxjs/operators';
+import { catchError } from 'rxjs/operators';
 import { FeeService } from '../../services/payment.service';
 import { AuthService } from '../../services/auth.service';
 import { FixtureService } from '../../services/fixture.service';
@@ -110,15 +110,16 @@ export class PlayerFeesComponent implements OnInit {
     this.isCaptain = user?.role === 'captain';
 
     const fees$ = this.feeService.getCurrentFees();
-    const matches$ = this.fixtureService.getDivisions().pipe(
-      switchMap((divisions) => (divisions.length > 0 ? this.fixtureService.getMatches(divisions[0].id) : of([] as FixtureMatch[]))),
-      catchError(() => of([] as FixtureMatch[])),
-    );
+    // The next-match lookup only drives an informational countdown. A fixture-API
+    // outage must not take down the payments page, so it degrades to null.
+    const match$ = user?.categoryId
+      ? this.fixtureService.getNextMatchByCategory(user.categoryId).pipe(catchError(() => of<FixtureMatch | null>(null)))
+      : of<FixtureMatch | null>(null);
 
-    forkJoin([fees$, matches$])
+    forkJoin([fees$, match$])
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: ([fees, matches]) => {
+        next: ([fees, match]) => {
           if (user) {
             const matchFee = fees.find((f) => f.type === 'match');
             const league = fees.find((f) => f.type === 'league');
@@ -139,13 +140,13 @@ export class PlayerFeesComponent implements OnInit {
           }
 
           const now = new Date();
-          const upcomingMatches = matches
-            .filter((m) => m.status === 'pending' && new Date(m.date) > now)
-            .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
-          if (upcomingMatches.length > 0) {
-            const nextMatchDate = new Date(upcomingMatches[0].date);
-            this.daysUntilMatch = Math.ceil((nextMatchDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+          if (match) {
+            const nextMatchDate = new Date(match.date);
+
+            if (nextMatchDate > now) {
+              this.daysUntilMatch = Math.ceil((nextMatchDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+            }
           }
 
           this.loading = false;

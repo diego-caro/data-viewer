@@ -15,9 +15,9 @@ import {
   FixtureInstancesResponse,
   FixtureRound,
   FixtureResponse,
+  FixtureMatchResponse,
 } from '../models/fixture.model';
 import { environment } from '../../environments/environment';
-import { CategoriesResponse, Category } from '../models/player.model';
 
 @Injectable({ providedIn: 'root' })
 export class FixtureService {
@@ -66,8 +66,8 @@ export class FixtureService {
     );
   }
 
-  getEnabledTravelCategories(): Observable<Category[]> {
-    return this.http.get<CategoriesResponse>(`${this.apiUrl}/fixture/categories`).pipe(
+  getNextMatchByCategory(categoryId: string): Observable<FixtureMatch> {
+    return this.http.get<FixtureMatchResponse>(`${this.apiUrl}/fixture/matches/next?categoryId=${categoryId}`).pipe(
       map((response) => response.data),
       catchError((error: HttpErrorResponse) => throwError(() => error)),
     );

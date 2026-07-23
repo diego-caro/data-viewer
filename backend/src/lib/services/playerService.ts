@@ -1,6 +1,7 @@
 import { query, queryOne, getClient } from '@/lib/db';
-import { Player, Category } from '@/lib/types/player';
+import { Player, Category, CategoryWithPlayers } from '@/lib/types/player';
 import { UserProfile } from '@/lib/types/user';
+import { fixtureService } from './fixtureService';
 
 interface PlayerRow {
   id: string;
@@ -45,7 +46,11 @@ function rowToProfile(row: UserRow): UserProfile {
   };
 }
 
-async function getCategories(): Promise<Category[]> {
+async function getCategories(travelOnly: boolean): Promise<Category[]> {
+  if (travelOnly) {
+    return getEnabledTravelCategories();
+  }
+
   return query<Category>('SELECT id, name FROM categories ORDER BY id');
 }
 
@@ -55,7 +60,7 @@ async function getPlayersByCategory(categoryId: string): Promise<Player[]> {
      FROM users
      WHERE role IN ('player', 'captain') AND category_id = $1
      ORDER BY last_name, first_name`,
-    [categoryId]
+    [categoryId],
   );
   return rows.map(rowToPlayer);
 }
@@ -66,11 +71,11 @@ async function getCategoryById(categoryId: string): Promise<Category | null> {
 
 async function changeCaptain(
   categoryId: string,
-  newCaptainUserId: string
+  newCaptainUserId: string,
 ): Promise<{ newCaptain: UserProfile; oldCaptain: UserProfile | null }> {
   const newCaptainRow = await queryOne<{ id: string; category_id: string; role: string }>(
     `SELECT id, category_id, role FROM users WHERE id = $1`,
-    [newCaptainUserId]
+    [newCaptainUserId],
   );
 
   if (!newCaptainRow || newCaptainRow.category_id !== categoryId) {
@@ -91,24 +96,21 @@ async function changeCaptain(
 
     const oldCaptainResult = await client.query(
       `UPDATE users SET role = 'player' WHERE category_id = $1 AND role = 'captain' RETURNING id`,
-      [categoryId]
+      [categoryId],
     );
 
-    await client.query(
-      `UPDATE users SET role = 'captain' WHERE id = $1`,
-      [newCaptainUserId]
-    );
+    await client.query(`UPDATE users SET role = 'captain' WHERE id = $1`, [newCaptainUserId]);
 
     const newResult = await client.query(
       `SELECT id, email, role, first_name, last_name, category_id, player_number FROM users WHERE id = $1`,
-      [newCaptainUserId]
+      [newCaptainUserId],
     );
 
     let oldCaptainProfile: UserProfile | null = null;
     if (oldCaptainResult.rows.length > 0) {
       const oldResult = await client.query(
         `SELECT id, email, role, first_name, last_name, category_id, player_number FROM users WHERE id = $1`,
-        [oldCaptainResult.rows[0].id]
+        [oldCaptainResult.rows[0].id],
       );
       if (oldResult.rows.length > 0) {
         oldCaptainProfile = rowToProfile(oldResult.rows[0] as UserRow);
@@ -130,7 +132,83 @@ async function changeCaptain(
 }
 
 async function getCategoryByName(categoryName: string): Promise<Category | null> {
-  return queryOne<Category>(`SELECT id, name FROM categories WHERE $1 LIKE '%' || name || '%'`, [`${categoryName}`]);
+  // A remote division name may match several local categories. Prefer the
+  // "Caballeros" (men's first) category, then the most specific (longest) name.
+  return queryOne<Category>(
+    `SELECT id, name FROM categories WHERE $1 LIKE '%' || name || '%' ORDER BY (name = 'Caballeros') DESC, length(name) DESC LIMIT 1`,
+    [`${categoryName}`],
+  );
+}
+
+async function getCategoriesWithPlayers(): Promise<CategoryWithPlayers[]> {
+  // Build player objects with explicit columns only — never `u.*`, which would
+  // leak sensitive fields such as password_hash. Shape mirrors rowToPlayer.
+  return query<CategoryWithPlayers>(`
+    SELECT
+      c.id,
+      c.name,
+      COALESCE(
+        json_agg(
+          json_build_object(
+            'id', u.id,
+            'number', u.player_number,
+            'firstName', u.first_name,
+            'lastName', u.last_name,
+            'status', 'active',
+            'categoryId', u.category_id,
+            'role', u.role
+          ) ORDER BY u.first_name, u.last_name
+        ) FILTER (WHERE u.id IS NOT NULL),
+        '[]'
+      ) AS players
+    FROM categories c
+    LEFT JOIN users u ON u.category_id = c.id AND u.role IN ('player', 'captain')
+    GROUP BY c.id, c.name
+    ORDER BY c.id
+  `);
+}
+
+async function getEnabledTravelCategories(): Promise<Category[]> {
+  const clubName = process.env.CLUB_NAME || 'Comercio';
+  const divisions = await fixtureService.getDivisions();
+
+  const divisionData = await Promise.all(
+    divisions.map(async (division) => {
+      const [matches, clubs, instances] = await Promise.all([
+        fixtureService.getMatches(division.id),
+        fixtureService.getClubs(division.id),
+        fixtureService.getInstances(division.id),
+      ]);
+      return { division, matches, clubs, instances };
+    }),
+  );
+
+  const defaultClubId = divisionData.flatMap((entry) => entry.clubs).find((club) => club.name.includes(clubName))?.id;
+
+  if (!defaultClubId) {
+    return [];
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const enabledTravelCategories: Category[] = [];
+
+  for (const { division, matches, instances } of divisionData) {
+    const nextInstance = instances.find((instance) => instance.date > today);
+    if (!nextInstance) {
+      continue;
+    }
+    const nextMatch = matches.some((match) => match.instance === nextInstance.id && match.awayTeam.clubId === defaultClubId);
+    if (!nextMatch) {
+      continue;
+    }
+
+    const category = await playerService.getCategoryByName(division.name);
+    if (category) {
+      enabledTravelCategories.push(category);
+    }
+  }
+
+  return enabledTravelCategories;
 }
 
 export const playerService = {
@@ -139,4 +217,6 @@ export const playerService = {
   getCategoryById,
   getCategoryByName,
   changeCaptain,
+  getCategoriesWithPlayers,
+  getEnabledTravelCategories,
 };

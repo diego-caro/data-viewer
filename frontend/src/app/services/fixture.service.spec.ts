@@ -315,4 +315,32 @@ describe('FixtureService', () => {
       req.flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
     });
   });
+
+  describe('getNextMatchByCategory', () => {
+    it('should fetch the next match for a category', () => {
+      service.getNextMatchByCategory('cat-1').subscribe((match) => {
+        expect(match).toEqual(MOCK_MATCHES[0]);
+      });
+
+      const req = httpMock.expectOne(
+        `${environment.apiBaseUrl}/fixture/matches/next?categoryId=cat-1`
+      );
+      expect(req.request.method).toBe('GET');
+      req.flush({ data: MOCK_MATCHES[0] });
+    });
+
+    it('should propagate errors when the request fails', () => {
+      service.getNextMatchByCategory('cat-1').subscribe({
+        error: (error) => {
+          expect(error).toBeTruthy();
+          expect(error.status).toBe(500);
+        },
+      });
+
+      const req = httpMock.expectOne(
+        `${environment.apiBaseUrl}/fixture/matches/next?categoryId=cat-1`
+      );
+      req.flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
+    });
+  });
 });

@@ -12,11 +12,11 @@ import {
   RawInstance,
   FixtureRound,
 } from '@/lib/types/fixture';
-import { Category } from '../types/player';
 import { playerService } from '@/lib/services/playerService';
 
 const HOCKEY_CHUBUT_BASE = 'https://sistema.hockeychubut.com.ar/api/public';
 const DEFAULT_TOURNAMENT_ID = '205151';
+const clubName = process.env.CLUB_NAME || 'Comercio';
 
 function getTournamentId(): string {
   return process.env.TOURNAMENT_ID || DEFAULT_TOURNAMENT_ID;
@@ -113,14 +113,25 @@ async function getClubs(fixtureId: number): Promise<FixtureClub[]> {
 }
 
 async function getDivisions(): Promise<FixtureDivision[]> {
+  const divisions: FixtureDivision[] = [];
   const response = await fetch(buildUrl('fixture'));
 
   if (!response.ok) {
     throw new Error(`Failed to fetch divisions: ${response.status} ${response.statusText}`);
   }
 
-  const raw: RawFixtureDivision[] = await response.json();
-  return raw.map(normalizeDivision);
+  const rawFixtureDivisions: RawFixtureDivision[] = await response.json();
+
+  await Promise.all(
+    rawFixtureDivisions.map(async (division) => {
+      const standing = await getStandings(division.id);
+      if (standing.some((entry) => entry.clubName.includes(clubName))) {
+        divisions.push(normalizeDivision(division));
+      }
+    }),
+  );
+
+  return divisions.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 async function getStandings(fixtureId: number): Promise<StandingsEntry[]> {
@@ -167,52 +178,35 @@ async function getFixtures(fixtureId: number): Promise<FixtureRound[]> {
   }));
 }
 
-async function getEnabledTravelCategories(): Promise<Category[]> {
-  const divisions = await getDivisions();
+async function getNextMatchByCategory(categoryId: string): Promise<FixtureMatch | null> {
+  const today = new Date().toISOString().slice(0, 10);
+  const localDivision = await playerService.getCategoryById(categoryId);
+  const remoteDivision = (await getDivisions()).find((x) => x.name.includes(localDivision?.name as string));
 
-  const divisionData = await Promise.all(
-    divisions.map(async (division) => {
-      const [matches, clubs, instances] = await Promise.all([
-        getMatches(division.id),
-        getClubs(division.id),
-        getInstances(division.id),
-      ]);
-      return { division, matches, clubs, instances };
-    }),
-  );
+  if (!remoteDivision) return null;
 
-  const clubName = process.env.CLUB_NAME || 'Comercio';
-  const defaultClubId = divisionData
-    .flatMap((entry) => entry.clubs)
-    .find((club) => club.name.includes(clubName))?.id;
+  const [matches, clubs, instances] = await Promise.all([
+    getMatches(remoteDivision.id),
+    getClubs(remoteDivision.id),
+    getInstances(remoteDivision.id),
+  ]);
+
+  const defaultClubId = clubs.find((club) => club.name.includes(clubName))?.id;
 
   if (!defaultClubId) {
-    return [];
+    return null;
   }
 
-  const today = new Date().toISOString().slice(0, 10);
-  const enabledTravelCategories: Category[] = [];
+  const nextInstance = instances.find((instance) => instance.date > today);
 
-  for (const { division, matches, instances } of divisionData) {
-    const nextInstance = instances.find((instance) => instance.date > today);
-    if (!nextInstance) {
-      continue;
-    }
+  const nextMatch = matches.find(
+    (match) =>
+      match.instance === nextInstance?.id &&
+      match.status === 'pending' &&
+      (match.awayTeam.clubId === defaultClubId || match.homeTeam.clubId === defaultClubId),
+  );
 
-    const nextMatch = matches.find(
-      (match) => match.instance === nextInstance.id && match.awayTeam.clubId === defaultClubId,
-    );
-    if (!nextMatch) {
-      continue;
-    }
-
-    const category = await playerService.getCategoryByName(division.name);
-    if (category) {
-      enabledTravelCategories.push(category);
-    }
-  }
-
-  return enabledTravelCategories;
+  return nextMatch ?? null;
 }
 
 export const fixtureService = {
@@ -222,5 +216,5 @@ export const fixtureService = {
   getStandings,
   getInstances,
   getFixtures,
-  getEnabledTravelCategories,
+  getNextMatchByCategory,
 };
